@@ -44,6 +44,22 @@
     dark: { name: 'Streets (dark)', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', paint: { 'raster-brightness-min': 1, 'raster-brightness-max': 0, 'raster-hue-rotate': 180, 'raster-saturation': -0.85, 'raster-contrast': 0.1 } },
   };
   const baseShown = (k, picked) => k === picked || bases[picked]?.under === k;
+  // Our own street names (Streets map's Roads, built into street-labels.json) go over the aerials only:
+  // the OpenStreetMap backgrounds already have names in their tiles.
+  const namesShown = (picked) => !/tile\.openstreetmap\.org/.test(bases[picked].tiles[0]);
+  // Names follow the street and grow as you zoom in. Main roads (r 0) show from the town view, other streets
+  // one zoom in, private lanes another; when names would overlap, the main road's wins.
+  const streetNames = (picked) => ({
+    id: 'street-names', type: 'symbol', source: 'street-names', minzoom: 12.5,
+    filter: ['<=', ['get', 'r'], ['step', ['zoom'], 0, 14, 1, 15, 2]],
+    layout: {
+      visibility: namesShown(picked) ? 'visible' : 'none',
+      'symbol-placement': 'line', 'symbol-spacing': 350, 'symbol-sort-key': ['get', 'r'],
+      'text-field': ['get', 'n'], 'text-font': ['label'], 'text-max-angle': 35, 'text-padding': 4, 'text-letter-spacing': 0.02,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11.5, 15, 13, 18, 16],
+    },
+    paint: { 'text-opacity': 0.75, 'text-color': '#ffffff', 'text-halo-color': 'rgba(0, 0, 0, 0.8)', 'text-halo-width': 1.4, 'text-halo-blur': 0.4 },
+  });
 
   // ---------- Geometry helpers ----------
 
@@ -231,10 +247,17 @@
       attributionControl: { compact: true },
       style: {
         version: 8,
-        sources: Object.fromEntries(Object.entries(bases).map(([k, b]) => [`base-${k}`, { type: 'raster', tiles: b.tiles, tileSize: 256, minzoom: b.minzoom || 0, maxzoom: b.maxzoom, ...(b.bounds ? { bounds: b.bounds } : {}), attribution: b.attribution }])),
+        // Fonts for the street names: Noto Sans Bold, Latin letters only (/static/fonts/label/0-255.pbf).
+        glyphs: `${location.origin}/static/fonts/{fontstack}/{range}.pbf`,
+        sources: {
+          ...Object.fromEntries(Object.entries(bases).map(([k, b]) => [`base-${k}`, { type: 'raster', tiles: b.tiles, tileSize: 256, minzoom: b.minzoom || 0, maxzoom: b.maxzoom, ...(b.bounds ? { bounds: b.bounds } : {}), attribution: b.attribution }])),
+          ...(cfg.streetLabels ? { 'street-names': { type: 'geojson', data: new URL(cfg.streetLabels, location.href).href } } : {}),
+        },
+        // Map layers are added on top later, so the names sit over the photos and under the map's own lines and pins.
         layers: [
           { id: 'bg', type: 'background', paint: { 'background-color': '#2a2d32' } },
           ...Object.keys(bases).map((k) => ({ id: `base-${k}`, type: 'raster', source: `base-${k}`, layout: { visibility: baseShown(k, startBase) ? 'visible' : 'none' }, ...(bases[k].paint ? { paint: bases[k].paint } : {}) })),
+          ...(cfg.streetLabels ? [streetNames(startBase)] : []),
         ],
       },
     });
@@ -257,6 +280,7 @@
           const pick = e.target.closest('[data-base]');
           if (!pick) return;
           for (const k of Object.keys(bases)) map.setLayoutProperty(`base-${k}`, 'visibility', baseShown(k, pick.dataset.base) ? 'visible' : 'none');
+          if (map.getLayer('street-names')) map.setLayoutProperty('street-names', 'visibility', namesShown(pick.dataset.base) ? 'visible' : 'none');
           for (const b of menu.querySelectorAll('[data-base]')) b.setAttribute('aria-checked', String(b === pick));
           open(false);
         });
@@ -267,6 +291,13 @@
       onRemove() { this.el.remove(); }
     }
     map.addControl(new BackgroundControl(), 'top-right');
+    // Once the map's layers are drawn, lift the street names above its lines and areas (the Streets map's own lines
+    // run right along them) but keep them under its dots, like Google.
+    map.once('idle', () => {
+      if (!map.getLayer('street-names')) return;
+      const dots = map.getStyle().layers.find((l) => (l.type === 'circle' || l.type === 'symbol') && l.id !== 'street-names');
+      map.moveLayer('street-names', dots?.id);
+    });
 
     // ---------- Drawing the layers ----------
 

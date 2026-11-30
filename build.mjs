@@ -186,6 +186,18 @@ const infoText = (m) => {
   return String(d.description || m.description || '').replace(/\{\{[^}]*\}\}/g, ' ').replace(/\[\[[^|\]]*\|([^\]]*)\]\]/g, '$1').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/\*/g, '')
     .split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join('') + infoLinks(m);
 };
+// Street names drawn over the aerial backgrounds (mapgl.js), from the Roads layer of the Streets map.
+// Suffixes are shortened like Google's (Millennium Dr); `r` ranks the street so main roads are named first, zoomed further out.
+const SHORT = { Drive: 'Dr', Road: 'Rd', Lane: 'Ln', Crescent: 'Cres', Avenue: 'Ave', Court: 'Ct', Heights: 'Hts', Terrace: 'Terr', Street: 'St', Boulevard: 'Blvd', Place: 'Pl', Highway: 'Hwy' };
+const RANK = { Highway: 0, Arterial: 0, Commercial: 1, Residential: 1, Private: 2 };
+const streetsData = JSON.parse(readFileSync(join('src', 'static', 'data', 'streets.json'), 'utf8'));
+const roads = [...streetsData.layers, ...(streetsData.dataOnly || [])].find((l) => l.name === 'Roads');
+const streetLabels = JSON.stringify({ type: 'FeatureCollection', features: roads.features.filter((f) => f.properties.name && f.properties.name !== 'Roundabout').map((f) => {
+  const { name, Suffix, Type } = f.properties;
+  return { type: 'Feature', properties: { n: SHORT[Suffix] && name.endsWith(` ${Suffix}`) ? `${name.slice(0, -Suffix.length)}${SHORT[Suffix]}` : name, r: RANK[Type] ?? 1 }, geometry: f.geometry };
+}) });
+const streetLabelsUrl = `/static/data/street-labels.json?v=${createHash('md5').update(streetLabels).digest('hex').slice(0, 8)}`;
+
 // `infoLinks` in maps.json: site links under a map's Info text, e.g. the walking network page (mapgl.js adds them too)
 const infoLinks = (m) => (m.infoLinks || []).map((l) => `<p class="info-link"><a href="${esc(l.href)}">${esc(l.text)}</a></p>`).join('');
 const mapPage = (m) => `${head({
@@ -214,7 +226,7 @@ const mapPage = (m) => `${head({
   <div id="info-panel" class="map-panel map-panel--info" hidden>${infoText(m)}</div>
   ${m.leaderboard ? '<div id="leaders-panel" class="map-panel map-panel--leaders" hidden></div>' : ''}
 </div>
-<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null })};</script>
+<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, streetLabels: streetLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
 ${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>
 </body>
@@ -266,6 +278,7 @@ const writePage = (path, html) => {
 
 rmSync(OUT, { recursive: true, force: true });
 cpSync(join('src', 'static'), join(OUT, 'static'), { recursive: true });
+writeFileSync(join(OUT, 'static', 'data', 'street-labels.json'), streetLabels);
 
 writePage('', page({ title: `${site.name} | maps of Stratford, PEI`, description: site.tagline, path: '/', body: homeBody }));
 writePage('about', page({ title: `About | ${site.name}`, description: 'About Stratford Maps, an independent mapping project.', path: '/about', body: aboutBody }));
