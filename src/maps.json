@@ -248,6 +248,18 @@
    "source": "umap",
    "umap": "postal-services_15",
    "thumb": "/static/thumbs/postal-services.jpg"
+  },
+  {
+   "slug": "building-permits",
+   "title": "Building Permits",
+   "category": "town-info",
+   "description": "Building permits issued since 2018, from new homes and apartments to decks, fences and signs.",
+   "source": "hub",
+   "thumb": "/static/thumbs/building-permits.jpg",
+   "dates": { "field": "_date", "label": "Issued" },
+   "search": true,
+   "searchPlaceholder": "Search addresses, permit numbers…",
+   "spread": true
   }
  ]
 }

@@ -321,9 +321,120 @@
     const scalePins = () => map.getContainer().style.setProperty('--pin-scale', Math.min(1.5, Math.max(0.7, scaleAt(map.getZoom()))).toFixed(3));
     scalePins();
     map.on('zoom', scalePins);
+    // Point shapes other than dots, as outlines around (0, 0) for a dot of radius SHAPE_R, sized to look about as big as that dot.
+    const SHAPE_R = 10;
+    const SHAPES = {
+      square: [[-8.9, -8.9], [8.9, -8.9], [8.9, 8.9], [-8.9, 8.9]],
+      triangle: [[0, -12.5], [11.5, 7.5], [-11.5, 7.5]],
+      diamond: [[0, -12], [12, 0], [0, 12], [-12, 0]],
+      star: [[0, -12.5], [3.5, -3.9], [12.8, -3.2], [5.7, 2.9], [7.9, 11.9], [0, 7], [-7.9, 11.9], [-5.7, 2.9], [-12.8, -3.2], [-3.5, -3.9]],
+    };
+    // The shape filled with the layer colour and edged in white like the dots, drawn at twice the size for sharp screens.
+    function shapeImage(shape, color) {
+      const s = 2, half = 16, c = document.createElement('canvas');
+      c.width = c.height = half * 2 * s;
+      const g = c.getContext('2d');
+      g.scale(s, s);
+      g.translate(half, half);
+      g.beginPath();
+      if (shape === 'ring') { // hollow, like a `done.hollow` dot: a coloured ring, no fill
+        g.arc(0, 0, 12.2, 0, 2 * Math.PI);
+        g.lineWidth = 4.4;
+        g.strokeStyle = color;
+        g.stroke();
+        return g.getImageData(0, 0, c.width, c.height);
+      }
+      if (shape === 'circle') g.arc(0, 0, 11.5, 0, 2 * Math.PI); // same size as a dot of radius SHAPE_R with its white edge
+      else SHAPES[shape].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.lineJoin = 'round';
+      g.lineWidth = 3;
+      g.strokeStyle = '#fff';
+      g.fillStyle = color;
+      g.fill();
+      g.stroke();
+      return g.getImageData(0, 0, c.width, c.height);
+    }
+    // `spread` in maps.json (Building Permits): marks at the same spot (a house with its deck and shed permits) sit on top
+    // of each other zoomed out, then slide apart into a small circle from street level (SPREAD_ZOOMS[0]) until fully apart
+    // at house level (SPREAD_ZOOMS[1]), so each can be clicked. Each mark's full offset in icon pixels goes in its layer's `spreads`
+    // (MapLibre multiplies icon-offset by icon-size, so dividing by the layer's radius keeps the circle the same on screen).
+    const SPREAD_ZOOMS = [16, 18];
+    // Spots with STACK_BADGE or more marks showing are one round badge with the count instead; clicking it lists them.
+    const STACK_BADGE = 5;
+    const BADGE_R = 7.5; // the badge's radius at house level, in dot-radius units (its 15px / the marks' ~2x zoom scale)
+    const badgeStacks = []; // {id, at, marks: [[layer, feature]]}
+    let badged = []; // ids of the stacks drawn as a badge right now (enough of their marks pass the filters)
+    function spreadStacks() {
+      const stacks = new Map();
+      for (const l of data.layers) {
+        if (!l.shape) continue;
+        for (const f of l.features) {
+          if (f.geometry.type !== 'Point') continue;
+          const k = f.geometry.coordinates.map((v) => v.toFixed(5)).join(',');
+          if (!stacks.has(k)) stacks.set(k, []);
+          stacks.get(k).push([l, f]);
+        }
+      }
+      for (const [k, marks] of stacks) {
+        if (marks.length < 2) continue;
+        if (marks.length >= STACK_BADGE) { // a plaza's years of fit-ups and signs: one badge with the count (see updateBadges)
+          const id = badgeStacks.length;
+          badgeStacks.push({ id, at: k.split(',').map(Number), marks });
+          for (const [, f] of marks) f.properties._stack = id;
+        }
+        // Spots (in dot-radius units, so on screen they grow with the marks): a small ring for 2 to 4 marks, oldest at
+        // the top; around a badge, a spiral that starts just outside it, newest nearest.
+        const n = marks.length, big = Math.max(...marks.map(([l]) => l.radius || 5));
+        let spots;
+        if (n < STACK_BADGE) {
+          const ring = (big * 1.25) / Math.sin(Math.PI / n); // neighbours a mark-width and a bit apart
+          marks.sort(([, a], [, b]) => String(a.properties._date || '').localeCompare(String(b.properties._date || '')));
+          spots = marks.map((_, i) => { const a = -Math.PI / 2 + (2 * Math.PI * i) / n; return [Math.cos(a) * ring, Math.sin(a) * ring]; });
+        } else {
+          const gap = big * 2.5, pitch = big * 2.4; // along the spiral, and between its turns
+          let r = BADGE_R + big + 2, a = -Math.PI / 2;
+          marks.sort(([, x], [, y]) => String(y.properties._date || '').localeCompare(String(x.properties._date || '')));
+          spots = marks.map(() => { const at = [Math.cos(a) * r, Math.sin(a) * r]; const da = gap / r; a += da; r += (pitch * da) / (2 * Math.PI); return at; });
+        }
+        marks.forEach(([l, f], i) => {
+          const k = SHAPE_R / (l.radius || 5);
+          const o = [+(spots[i][0] * k).toFixed(2), +(spots[i][1] * k).toFixed(2)], key = o.join(',');
+          l.spreadIndex ??= new Map();
+          l.spreads ??= [];
+          if (!l.spreadIndex.has(key)) { l.spreadIndex.set(key, l.spreads.length); l.spreads.push(o); }
+          f.properties._spread = l.spreadIndex.get(key);
+        });
+      }
+    }
+    if (cfg.spread) spreadStacks();
     const baseFilter = {}; // MapLibre layer id -> its geometry filter (the show or component filter is added on top)
     // What is visible: in Layers mode the layer checkboxes and Show choice; in components mode the ticked components.
-    const extraFilter = () => (mode === 'components' ? ['in', ['get', '_comp'], ['literal', [...picked]]] : showFilter());
+    const extraFilter = () => (mode === 'components' ? ['in', ['get', '_comp'], ['literal', [...picked]]]
+      : showFilter());
+    // On `spread` maps: approximate spots (`_faded`) see-through; a badge's marks hidden under it until street level, then
+    // fading in as they spiral out (SPREAD_ZOOMS).
+    const inBadge = () => ['in', ['coalesce', ['get', '_stack'], -1], ['literal', badged]];
+    const iconOpacity = () => {
+      const faded = ['case', ['to-boolean', ['get', '_faded']], 0.45, 1];
+      return cfg.spread ? ['interpolate', ['linear'], ['zoom'], SPREAD_ZOOMS[0], ['case', inBadge(), 0, faded], SPREAD_ZOOMS[0] + 1, faded] : faded;
+    };
+    // Badge spots: count the marks the layer ticks and filters let through; 5 or more = a badge in the colour most of them share.
+    function updateBadges() {
+      if (!cfg.spread) return;
+      const feats = [];
+      badged = [];
+      for (const st of badgeStacks) {
+        const on = st.marks.filter(([l, f]) => featureShown(l, f.properties));
+        if (on.length < STACK_BADGE) continue;
+        badged.push(st.id);
+        const colors = {};
+        for (const [l] of on) colors[l.color] = (colors[l.color] || 0) + 1;
+        const color = Object.entries(colors).sort((a, b) => b[1] - a[1])[0][0];
+        feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: st.at }, properties: { stack: st.id, n: String(on.length), color } });
+      }
+      map.getSource('stack-badges')?.setData({ type: 'FeatureCollection', features: feats });
+    }
     const layerVisible = (l) => mode === 'components' || (l.show && inView(l));
     const featureShown = (l, p) => (mode === 'components' ? picked.has(p._comp) : l.show && inView(l) && showOk(p));
     // A tab's `muted` layers (Navigation: Walking Routes) are drawn faintly so the tab's own lines stand out.
@@ -331,7 +442,7 @@
     function applyMute() {
       const muted = new Set((views && viewDef().muted) || []);
       for (const l of data.layers) for (const ly of map.getStyle().layers.filter((x) => x.id.startsWith(`${l.key}-`))) {
-        const props = ly.type === 'line' ? ['line-opacity'] : ly.type === 'circle' ? ['circle-opacity', 'circle-stroke-opacity'] : [];
+        const props = ly.type === 'line' ? ['line-opacity'] : ly.type === 'circle' ? ['circle-opacity', 'circle-stroke-opacity'] : ly.type === 'symbol' ? ['icon-opacity'] : [];
         for (const pr of props) {
           const k = `${ly.id}|${pr}`;
           if (!mutedOrig.has(k)) mutedOrig.set(k, map.getPaintProperty(ly.id, pr) ?? 1);
@@ -340,6 +451,8 @@
       }
     }
     function refresh() {
+      updateBadges();
+      if (cfg.spread) for (const l of data.layers) if (map.getLayer(`${l.key}-point`)?.type === 'symbol') map.setPaintProperty(`${l.key}-point`, 'icon-opacity', iconOpacity());
       for (const [id, filter] of Object.entries(baseFilter)) {
         map.setFilter(id, ['all', filter, extraFilter()]);
         map.setLayoutProperty(id, 'visibility', layerVisible(layerOf[id]) && !HOUSING_VIEWS.includes(view) ? 'visible' : 'none');
@@ -398,9 +511,26 @@
           const glowRadius = ['interpolate', ['exponential', 2], ['zoom'], 10, ['/', ['get', '_glow'], mpp(10)], 22, ['/', ['get', '_glow'], mpp(22)]];
           add(l, { id: `${l.key}-glow`, type: 'circle', filter: ['has', '_glow'], paint: { 'circle-color': ['coalesce', ['get', '_glowColor'], '#FFE14D'], 'circle-radius': glowRadius, 'circle-blur': 0.75, 'circle-opacity': 0.6, 'circle-pitch-alignment': 'map' } });
         }
+        if (!l.pins && (SHAPES[l.shape] || (cfg.spread && l.shape))) {
+          // A layer `shape` (square, triangle, diamond, star; Building Permits) is drawn as an icon, `radius` sizing it like a dot.
+          // On `spread` maps dots and rings are icons too, so stacked marks can slide apart (see spreadStacks).
+          const img = `shape-${l.shape}-${l.color}`;
+          if (!map.hasImage(img)) map.addImage(img, shapeImage(l.shape, l.color), { pixelRatio: 2 });
+          // Map tiles turn array properties into strings, so each mark carries a number (`_spread`) looked up in its layer's offsets.
+          const offset = l.spreads?.length ? ['match', ['coalesce', ['get', '_spread'], -1], ...l.spreads.flatMap((o, i) => [i, ['literal', o]]), ['literal', [0, 0]]] : ['literal', [0, 0]];
+          add(l, { id: `${l.key}-point`, type: 'symbol', filter: ['==', ['geometry-type'], 'Point'], layout: { 'icon-image': img, 'icon-size': widthAt((l.radius || 5) / SHAPE_R), 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+            ...(cfg.spread ? { 'icon-offset': ['interpolate', ['linear'], ['zoom'], SPREAD_ZOOMS[0], ['literal', [0, 0]], SPREAD_ZOOMS[1], offset] } : {}) },
+            paint: { 'icon-opacity': iconOpacity() } }, true);
+          continue;
+        }
         if (!l.pins) {
           // `done.hollow` (Wildlife): features not ticked (e.g. unconfirmed) are rings in the layer colour, ticked ones solid dots.
-          const paint = done?.hollow
+          // A layer `radius` (Building Permits: bigger dot = bigger building) sets the dot size; `shape: "ring"` draws every dot hollow.
+          const r = l.radius || 5;
+          const paint = l.shape === 'ring'
+            ? { 'circle-color': 'rgba(0,0,0,0)', 'circle-radius': widthAt(r), 'circle-stroke-color': l.color, 'circle-stroke-width': widthAt(2.2) }
+            : r !== 5 ? { 'circle-color': style('color', l.color), 'circle-radius': widthAt(r), 'circle-stroke-color': '#fff', 'circle-stroke-width': widthAt(1.5) }
+            : done?.hollow
             ? { 'circle-color': ['case', doneExpr, style('color', l.color), 'rgba(0,0,0,0)'], 'circle-radius': widthAt(5), 'circle-stroke-color': ['case', doneExpr, '#fff', style('color', l.color)], 'circle-stroke-width': widthAt(['case', doneExpr, 1.5, 2.2]) }
             : { 'circle-color': style('color', l.color), 'circle-radius': widthAt(5), 'circle-stroke-color': '#fff', 'circle-stroke-width': widthAt(1.5) };
           if (points.some((f) => f.properties._glow)) { paint['circle-radius'] = widthAt(2.5); paint['circle-stroke-width'] = widthAt(0.8); } // the glow shows the light, the dot just marks the pole
@@ -425,6 +555,17 @@
         });
       }
 
+      if (cfg.spread) {
+        map.addSource('stack-badges', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({ id: 'stack-badge', type: 'circle', source: 'stack-badges', paint: {
+          'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 9, 16, 13, 19, 16] } });
+        map.addLayer({ id: 'stack-count', type: 'symbol', source: 'stack-badges', layout: {
+          'text-field': ['get', 'n'], 'text-font': ['label'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 13, 19, 15],
+          'text-allow-overlap': true, 'text-ignore-placement': true },
+          paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(0, 0, 0, 0.45)', 'text-halo-width': 1 } });
+        updateBadges();
+      }
       if (cfg.heatmap) {
         const w = cfg.heatmap.weights || {};
         // Each building's homes: its Units (else its layer's typical size), spread evenly over its outline if it has one.
@@ -444,7 +585,9 @@
         } });
         refresh();
       }
-      const hitAt = (pt) => map.queryRenderedFeatures(pt, { layers: clickable }).find((x) => hasContent(layerOf[x.layer.id], x.properties));
+      const badgeAt = (pt) => (map.getLayer('stack-badge') ? map.queryRenderedFeatures(pt, { layers: ['stack-badge'] })[0] : null);
+      const hidden = (p) => map.getZoom() < SPREAD_ZOOMS[0] + 0.5 && badged.includes(p._stack); // still under its badge
+      const hitAt = (pt) => map.queryRenderedFeatures(pt, { layers: clickable }).find((x) => hasContent(layerOf[x.layer.id], x.properties) && !hidden(x.properties));
       // Trace water (`flow` in maps.json, flow.js): while it is on, clicks trace instead of opening popups.
       flow = cfg.flow && window.FlowTool ? window.FlowTool(map, cfg.flow) : null;
       if (views && viewDef().tool === 'flow') { flow?.setActive(true); renderKey(); }
@@ -462,12 +605,14 @@
       map.on('click', (e) => {
         if (flow?.active || route?.active) return;
         if ((view === 'streets' || view === 'traffic') && sv) return sv.click(e, htmlPopup);
+        const badge = badgeAt(e.point);
+        if (badge) return showStack(badge.properties.stack);
         const f = hitAt(e.point);
         if (f) showPopup(layerOf[f.layer.id], f, e.lngLat);
       });
       map.on('mousemove', (e) => {
         if (flow?.active) return;
-        map.getCanvas().style.cursor = view === 'traffic' ? 'crosshair' : view === 'streets' ? 'pointer' : hitAt(e.point) ? 'pointer' : '';
+        map.getCanvas().style.cursor = view === 'traffic' ? 'crosshair' : view === 'streets' ? 'pointer' : badgeAt(e.point) || hitAt(e.point) ? 'pointer' : '';
         if (view === 'traffic') sv?.hover(e);
       });
       map.getCanvas().addEventListener('mouseleave', () => sv?.hideTip());
@@ -496,6 +641,30 @@
     function htmlPopup(at, html) {
       popup?.remove();
       popup = new maplibregl.Popup({ maxWidth: '300px', focusAfterOpen: false }).setLngLat(at).setHTML(html).addTo(map);
+    }
+    // A badge's list: every mark at the spot that the ticks and filters let through, newest first. Each row opens that
+    // mark's own popup, which gets a link back to the list.
+    function showStack(id) {
+      const st = badgeStacks[id];
+      const on = st.marks.filter(([l, f]) => featureShown(l, f.properties))
+        .sort(([, a], [, b]) => String(b.properties._date || '').localeCompare(String(a.properties._date || '')));
+      const names = {};
+      for (const [, f] of on) names[f.properties.name] = (names[f.properties.name] || 0) + 1;
+      const title = Object.entries(names).sort((a, b) => b[1] - a[1])[0][0];
+      const rows = on.map(([l, f], i) => `<button type="button" class="stack-row" data-stack-row="${i}">${swatch(l)}<span>${esc(f.properties['Permit for'] || l.name)}</span><span class="stack-date">${esc((f.properties.Issued || '').replace(/^(\w+) \d+, /, '$1 '))}</span></button>`).join('');
+      htmlPopup(st.at, `<h3>${esc(title)}</h3><p>${on.length} permits here</p><div class="stack-list">${rows}</div>`);
+      popup.getElement().addEventListener('click', (e) => {
+        const row = e.target.closest('[data-stack-row]');
+        if (!row) return;
+        const [l, f] = on[+row.dataset.stackRow];
+        showPopup(l, f, st.at);
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'stack-back';
+        back.textContent = `‹ All ${on.length} permits here`;
+        back.addEventListener('click', () => showStack(id));
+        popup.getElement().querySelector('.maplibregl-popup-content').prepend(back);
+      });
     }
     function showPopup(l, f, at) {
       const p = f.properties;
@@ -637,6 +806,14 @@
 
     // The little sample beside each layer name: its emoji, or a patch of its line, area or dot colour.
     const swatch = (l) => {
+      // Dot layers with a `shape` or `radius` show that shape at that size, so the Map key matches the map.
+      if (!l.pins && l.kind === 'point' && (l.shape || l.radius)) {
+        const k = ((l.radius || 5) * 1.15) / SHAPE_R, c = esc(l.color);
+        const mark = SHAPES[l.shape] ? `<polygon points="${SHAPES[l.shape].map(([x, y]) => `${(x * k).toFixed(2)},${(y * k).toFixed(2)}`).join(' ')}" fill="${c}" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>`
+          : l.shape === 'ring' ? `<circle r="${(SHAPE_R * k - 1).toFixed(2)}" fill="none" stroke="${c}" stroke-width="2"/>`
+          : `<circle r="${(SHAPE_R * k).toFixed(2)}" fill="${c}" stroke="#fff" stroke-width="1.5"/>`;
+        return `<svg class="sw sw-shape" viewBox="-11 -11 22 22" aria-hidden="true">${mark}</svg>`;
+      }
       const icon = l.pins ? emojiOf(l.iconUrl) : '';
       if (icon) return `<span class="sw sw-icon">${esc(icon)}</span>`;
       const cls = { area: 'sw-area', line: 'sw-line', point: 'sw-dot' }[l.kind];
@@ -656,8 +833,28 @@
     const dateText = () => (datePreset === 'custom' ? (dateFrom ? `${dayLabel(dateFrom)} to ${dayLabel(dateTo)}` : 'Custom range') : datePreset === 'all' ? 'All' : PRESETS.find(([k]) => k === datePreset)[1]);
     const dateMenu = () => `<div class="date-menu">${PRESETS.map(([k, label]) => `<label><input type="radio" name="date-preset" value="${k}"${k === datePreset ? ' checked' : ''}><span>${label}</span></label>`).join('')}${datePreset === 'custom' ? `<div class="date-custom"><label>From <input type="date" data-date-input="from" min="${firstDay()}" max="${lastDay()}" value="${dateFrom || ''}"></label><label>To <input type="date" data-date-input="to" min="${firstDay()}" max="${lastDay()}" value="${dateTo || ''}"></label></div>` : ''}</div>`;
     const dateRow = () => (dates ? `<div class="seg-row"><span>${esc(dates.label || 'Date range')}</span><div class="seg"><button type="button" class="date-btn" data-date-btn aria-expanded="${dateMenuOpen}" aria-pressed="${datePreset !== 'all'}">${esc(dateText())} <span class="caret" aria-hidden="true">▾</span></button></div></div>${dateMenuOpen ? dateMenu() : ''}` : '');
-    const layersHtml = () => `${data.layers.some(listed) ? `<fieldset>${layersHead}${data.layers.map((l, i) => !listed(l) ? '' : `${inPick(l) && !inPick(data.layers[i + 1] || {}) ? '<hr class="key-sep">' : ''}<label><input ${inPick(l) ? 'type="radio" name="pick-one"' : layerInput} data-i="${i}"${l.show ? ' checked' : ''}>${swatch(l)}<span>${esc(layerLabel(l))}</span><span class="layer-count" data-count="${i}">${layerCount(l)}</span></label>`).reverse().join('')}</fieldset>` : ''}
-${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-head"><span class="key-head">Filters</span><button type="button" class="reset-btn" data-clear>Reset</button></div>${cfg.search ? `<input type="search" class="search-box" data-search placeholder="Search names, notes, people…" aria-label="Search" value="${esc(searchText)}">` : ''}${done ? `<div class="seg-row"><span>${esc(done.label || done.field)}</span><div class="seg" role="group" aria-label="${esc(done.field)}">${[['all', 'All'], ['completed', 'Yes'], ['planned', 'No']].map(([k, label]) => `<button type="button" data-show="${k}" aria-pressed="${k === showMode}">${label}</button>`).join('')}</div></div>` : ''}${dateRow()}</fieldset>` : ''}`;
+    const openGroups = new Set(); // groups opened with ▾ (closed when the map loads)
+    const layerRow = (l, i) => `${inPick(l) && !inPick(data.layers[i + 1] || {}) ? '<hr class="key-sep">' : ''}<label><input ${inPick(l) ? 'type="radio" name="pick-one"' : layerInput} data-i="${i}"${l.show ? ' checked' : ''}>${swatch(l)}<span>${esc(layerLabel(l))}</span><span class="layer-count" data-count="${i}">${layerCount(l)}</span></label>`;
+    // Layers sharing a `group` (Building Permits: New homes) sit under one row that ticks them all, with ▾ to open the list.
+    const groupCount = (g) => data.layers.filter((l) => l.group === g).reduce((n, l) => n + (Number(layerCount(l).replace(/\D/g, '')) || 0), 0).toLocaleString('en-CA');
+    const groupRow = (g, rows) => {
+      const open = openGroups.has(g), first = data.layers.find((l) => l.group === g);
+      return `<div class="key-group${open ? ' open' : ''}"><div class="group-row"><label><input type="checkbox" data-group="${esc(g)}"><span class="sw sw-dot" style="--c:${esc(first.color)}"></span><span>${esc(g)}</span><span class="layer-count" data-gcount="${esc(g)}">${groupCount(g)}</span></label><button type="button" class="group-toggle" data-group-toggle="${esc(g)}" aria-expanded="${open}" aria-label="${open ? 'Hide' : 'Show'} the ${esc(g)} list"><span class="caret" aria-hidden="true">▾</span></button></div><div class="group-list"${open ? '' : ' hidden'}>${rows.join('')}</div></div>`;
+    };
+    const layerRows = () => {
+      const out = [];
+      let group = null, rows = [];
+      const flush = () => { if (group) out.push(groupRow(group, rows)); group = null; rows = []; };
+      data.layers.map((l, i) => [l, i]).reverse().forEach(([l, i]) => {
+        if (!listed(l)) return;
+        if (l.group !== group) flush();
+        if (l.group) { group = l.group; rows.push(layerRow(l, i)); } else out.push(layerRow(l, i));
+      });
+      flush();
+      return out.join('');
+    };
+    const layersHtml = () => `${data.layers.some(listed) ? `<fieldset${data.layers.some((l) => l.group) ? ' class="has-groups"' : ''}>${layersHead}${layerRows()}</fieldset>` : ''}
+${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-head"><span class="key-head">Filters</span><button type="button" class="reset-btn" data-clear>Reset</button></div>${cfg.search ? `<input type="search" class="search-box" data-search placeholder="${esc(cfg.searchPlaceholder || 'Search names, notes, people…')}" aria-label="Search" value="${esc(searchText)}">` : ''}${done ? `<div class="seg-row"><span>${esc(done.label || done.field)}</span><div class="seg" role="group" aria-label="${esc(done.field)}">${[['all', 'All'], ['completed', 'Yes'], ['planned', 'No']].map(([k, label]) => `<button type="button" data-show="${k}" aria-pressed="${k === showMode}">${label}</button>`).join('')}</div></div>` : ''}${dateRow()}</fieldset>` : ''}`;
     // One row per component: checkbox (show/hide), priority-colour swatch, name (click to zoom), ✓ if done.
     const compRow = (c) => {
       const doneCount = c.features.filter((f) => isDone(f.properties)).length;
@@ -675,6 +872,11 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         const on = free.filter((l) => l.show).length;
         layersAll.checked = on === free.length;
         layersAll.indeterminate = on > 0 && on < free.length;
+      }
+      for (const box of keyPanel.querySelectorAll('[data-group]')) {
+        const ls = data.layers.filter((l) => l.group === box.dataset.group), on = ls.filter((l) => l.show).length;
+        box.checked = on === ls.length;
+        box.indeterminate = on > 0 && on < ls.length;
       }
       const all = keyPanel.querySelector('[data-all]');
       if (!all) return;
@@ -700,7 +902,10 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       syncAll();
     }
     renderKey();
-    const updateCounts = () => { for (const el of keyPanel.querySelectorAll('[data-count]')) el.textContent = layerCount(data.layers[+el.dataset.count]); };
+    const updateCounts = () => {
+      for (const el of keyPanel.querySelectorAll('[data-count]')) el.textContent = layerCount(data.layers[+el.dataset.count]);
+      for (const el of keyPanel.querySelectorAll('[data-gcount]')) el.textContent = groupCount(el.dataset.gcount);
+    };
     let searchTimer;
     keyPanel.addEventListener('input', (e) => {
       if (e.target.dataset.search === undefined) return;
@@ -728,7 +933,12 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (t.dataset.layersAll !== undefined) {
         for (const l of data.layers) if (!inPick(l)) l.show = t.checked;
         for (const box of keyPanel.querySelectorAll('[data-i]')) if (!inPick(data.layers[+box.dataset.i])) box.checked = t.checked;
-        refresh();
+        refresh(); syncAll();
+      }
+      if (t.dataset.group !== undefined) {
+        for (const l of data.layers) if (l.group === t.dataset.group) l.show = t.checked;
+        for (const box of keyPanel.querySelectorAll('[data-i]')) if (data.layers[+box.dataset.i].group === t.dataset.group) box.checked = t.checked;
+        refresh(); syncAll();
       }
       if (t.dataset.comp) { t.checked ? picked.add(t.dataset.comp) : picked.delete(t.dataset.comp); refresh(); syncAll(); }
       if (t.dataset.all !== undefined) {
@@ -739,6 +949,15 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
     });
     keyPanel.addEventListener('click', (e) => {
       if (e.target.closest('[data-date-btn]')) { dateMenuOpen = !dateMenuOpen; renderKey(); }
+      const groupBtn = e.target.closest('[data-group-toggle]');
+      if (groupBtn) {
+        const g = groupBtn.dataset.groupToggle, open = !openGroups.has(g);
+        open ? openGroups.add(g) : openGroups.delete(g);
+        groupBtn.closest('.key-group').classList.toggle('open', open);
+        groupBtn.closest('.key-group').querySelector('.group-list').hidden = !open;
+        groupBtn.setAttribute('aria-expanded', open);
+        groupBtn.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} the ${g} list`);
+      }
       const showBtn = e.target.closest('[data-show]');
       if (showBtn) { setShow(showBtn.dataset.show); renderKey(); } // layer counts follow the Yes/No choice
       // Reset (beside the FILTERS heading): every layer on, All, all dates, no search.

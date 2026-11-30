@@ -226,7 +226,7 @@ const mapPage = (m) => `${head({
   <div id="info-panel" class="map-panel map-panel--info" hidden>${infoText(m)}</div>
   ${m.leaderboard ? '<div id="leaders-panel" class="map-panel map-panel--leaders" hidden></div>' : ''}
 </div>
-<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, streetLabels: streetLabelsUrl })};</script>
+<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, spread: !!m.spread, streetLabels: streetLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
 ${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>
 </body>
@@ -292,7 +292,7 @@ writePage('home', redirect('/'));
 writePage('feedback', redirect('/about#feedback'));
 writePage('wards', redirect('/electoral-boundaries')); // renamed 2026-11-28 (was Municipal Wards)
 
-const mapsWithPages = maps.filter((m) => m.source === 'umap');
+const mapsWithPages = maps.filter((m) => m.source === 'umap' || m.source === 'hub'); // hub: data file written by a job (Building Permits draft)
 writePage('walking/network', networkPage());
 for (const m of mapsWithPages) {
   if (!existsSync(join('src', 'static', 'data', `${m.slug}.json`))) throw new Error(`No data for ${m.slug}: run \`node fetch-umap.mjs ${m.slug}\` first.`);
