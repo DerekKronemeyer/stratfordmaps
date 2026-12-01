@@ -56,6 +56,7 @@ Pushing to `main` deploys automatically (Cloudflare Workers Builds: build `node 
 | `src/static/mapgl.js` | draws a map page: layers, pins, popups, Map key and Info panels |
 | `src/static/route.js` | Navigation on the Walking map: address search, routing, the result panel |
 | `jobs/walking_network/` | builds the walking network (`build.py`; busy streets, distances and underpasses are set at the top) from Walking Routes + `roads.geojson` (Province road centrelines near town) |
+| `jobs/housing_parcels/` | the Province parcels (PID, acres, outline) for the Housing Density Parcels view; homes per parcel are added up in the browser (`src/static/parcels.js`), so rerun only when parcels change |
 | `src/static/style.css` | all styles (dark theme) |
 | `src/static/data/` | map data and photos from uMap (made by `fetch-umap.mjs`) |
 | `src/static/thumbs/` | card photos (640×360, also used for Facebook link previews) |
@@ -65,7 +66,7 @@ Pushing to `main` deploys automatically (Cloudflare Workers Builds: build `node 
 ## Credits
 
 - Maps drawn with [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause, `src/static/vendor/maplibre-gl/LICENSE.txt`) and edited in [uMap](https://umap-project.org/) (AGPL).
-- Road centrelines and civic addresses © Province of Prince Edward Island; ground elevation from Natural Resources Canada (HRDEM).
+- Road centrelines, civic addresses and property parcels © Province of Prince Edward Island; ground elevation from Natural Resources Canada (HRDEM).
 - Aerial imagery © Esri and its partners, and 2018 and 2025 aerial photos © Town of Stratford (2025 from the Province of PEI); street map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 - Logo by Derek Kronemeyer; Town of Stratford emblem used with the Town's permission.
 - Layout inspired by [Bike Ottawa Maps](https://maps.bikeottawa.ca) and [Seattle Atlas](https://seattleatlas.org).

@@ -278,6 +278,13 @@ body.site .page { flex: 1 0 auto; width: 100%; }
 .map-panel .heat-legend + .sv-legend-labels { margin-bottom: 4px; }
 .map-panel .sv-legend { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 8px; }
 .map-panel .sv-legend span { flex: 1; }
+.map-panel .pv-legend { margin-bottom: 4px; }
+.map-panel .pv-gradient { height: 8px; border-radius: 4px; margin-top: 8px; }
+.map-panel .pv-ticks { position: relative; height: 1.2em; margin: 3px 6px 0; font-size: 0.78rem; color: var(--muted); }
+.map-panel .pv-ticks span { position: absolute; transform: translateX(-50%); }
+.map-panel .pv-legend-labels { display: flex; font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+.map-panel .pv-legend-labels span { flex: 1; text-align: center; }
+.map-panel .pv-unit { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); text-align: center; }
 .map-panel .sv-legend-labels { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
 .flow-note .flow-msg { margin: 0 0 10px; font-size: 0.95rem; line-height: 1.45; }
 .flow-note .flow-caveat { margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }

@@ -201,8 +201,9 @@
     enterView();
     let flow = null; // Trace Water (flow.js), set once the map loads
     let route = null; // Navigation (route.js), set once the map loads
-    const HOUSING_VIEWS = ['heat', 'streets', 'traffic']; // Housing Density views that hide the layers
+    const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
+    let pv = null; // Lots view (`parcels` in maps.json, parcels.js)
     let picked = new Set(linkComps.length ? linkComps : comps.keys()); // components ticked in that list
     const boundsOf = (features) => features.flatMap((f) => allCoords(f.geometry.coordinates))
       .reduce(([[w, s], [e, n]], [x, y]) => [[Math.min(w, x), Math.min(s, y)], [Math.max(e, x), Math.max(n, y)]], [[180, 90], [-180, -90]]);
@@ -462,6 +463,7 @@
         map.setLayoutProperty('heat', 'visibility', view === 'heat' ? 'visible' : 'none');
       }
       if (sv) { sv.active = view === 'streets' || view === 'traffic'; sv.refresh(); }
+      if (pv) { pv.active = view === 'parcels'; pv.refresh(); }
       for (const l of data.layers) for (const { f, mk } of markers[l.key] || []) featureShown(l, f.properties) && !HOUSING_VIEWS.includes(view) ? mk.addTo(map) : mk.remove(); // pins hide in heatmap view
     }
 
@@ -602,9 +604,11 @@
       if (views) applyMute();
       if (views && params.get('view')) fitView(false);
       if (cfg.streets && window.StreetsView) { sv = window.StreetsView(map, data, cfg.streets); sv.onLegend = () => renderKey(); }
+      if (cfg.parcels && window.ParcelsView) { pv = window.ParcelsView(map, data, cfg.parcels, cfg.heatmap?.weights || {}, fillPoints); refresh(); }
       map.on('click', (e) => {
         if (flow?.active || route?.active) return;
         if ((view === 'streets' || view === 'traffic') && sv) return sv.click(e, htmlPopup);
+        if (view === 'parcels' && pv) return pv.click(e, htmlPopup);
         const badge = badgeAt(e.point);
         if (badge) return showStack(badge.properties.stack);
         const f = hitAt(e.point);
@@ -612,7 +616,7 @@
       });
       map.on('mousemove', (e) => {
         if (flow?.active) return;
-        map.getCanvas().style.cursor = view === 'traffic' ? 'crosshair' : view === 'streets' ? 'pointer' : badgeAt(e.point) || hitAt(e.point) ? 'pointer' : '';
+        map.getCanvas().style.cursor = view === 'traffic' ? 'crosshair' : view === 'streets' ? 'pointer' : view === 'parcels' ? (map.queryRenderedFeatures(e.point, { layers: ['pv-fill'] }).length ? 'pointer' : '') : badgeAt(e.point) || hitAt(e.point) ? 'pointer' : '';
         if (view === 'traffic') sv?.hover(e);
       });
       map.getCanvas().addEventListener('mouseleave', () => sv?.hideTip());
@@ -886,17 +890,17 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
     function renderKey() {
       const toggle = cfg.components ? `<div class="mode-toggle" role="group" aria-label="Map key view">${[['layers', 'Layers'], ['components', cfg.components.label]].map(([k, label]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${esc(label)}</button>`).join('')}</div>`
         : views ? `<div class="mode-toggle" role="group" aria-label="Map view">${views.map((v) => `<button type="button" data-view="${v.key}" aria-pressed="${view === v.key}">${esc(v.label)}</button>`).join('')}</div>`
-        : cfg.heatmap || cfg.streets ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ...(cfg.heatmap ? [['heat', 'Heatmap']] : []), ...(cfg.streets ? [['streets', 'Streets'], ['traffic', 'Traffic']] : [])].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>` : '';
+        : cfg.heatmap || cfg.streets ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ...(cfg.parcels ? [['parcels', 'Lots']] : []), ...(cfg.heatmap ? [['heat', 'Heatmap']] : []), ...(cfg.streets ? [['streets', 'Streets'], ['traffic', 'Traffic']] : [])].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>` : '';
       // Options for the current view, under the switch.
       // Streets: its own options (with its colour legend at the bottom). Heatmap: a colour legend at the bottom of the card.
       // A tab's `legend` (a layer name) lists that layer's features with their colours, e.g. the three watersheds.
       const legendLayer = views && viewDef().legend && data.layers.find((l) => l.name === viewDef().legend);
       const featureLegend = legendLayer ? `<div class="feature-legend">${legendLayer.features.map((f) => `<div class="feature-legend-row"><span class="swatch-box" style="--c:${esc(f.properties._color || legendLayer.color)}"></span><span>${esc(f.properties.name || '')}</span></div>`).join('')}</div>` : '';
-      const viewOptions = (view === 'streets' || view === 'traffic') && sv ? sv.html() : views ? `${featureLegend}${viewDef().tool ? '<div class="view-tool"></div>' : ''}` : '';
+      const viewOptions = (view === 'streets' || view === 'traffic') && sv ? sv.html() : view === 'parcels' && pv ? pv.html() : views ? `${featureLegend}${viewDef().tool ? '<div class="view-tool"></div>' : ''}` : '';
       const heatLegend = view === 'heat' ? '<div class="heat-legend"></div><div class="sv-legend-labels"><span>Fewer homes</span><span>More homes</span></div>' : '';
       keyPanel.classList.toggle('map-panel--wide', mode === 'components');
-      // The layer list belongs to Dots and Heatmap; Streets and Traffic always count every building.
-      keyPanel.innerHTML = `${toggle}${viewOptions}${mode === 'components' ? compsHtml() : !['streets', 'traffic'].includes(view) ? layersHtml() : ''}${heatLegend}`;
+      // The layer list belongs to Dots, Parcels and Heatmap; Streets and Traffic always count every building.
+      keyPanel.innerHTML = `${toggle}${viewOptions}${mode === 'components' ? compsHtml() : !['streets', 'traffic'].includes(view) ? layersHtml() : ''}${heatLegend}${view === 'parcels' && pv ? pv.legendHtml() : ''}`;
       if (views && viewDef().tool === 'flow') flow?.mount(keyPanel.querySelector('.view-tool')); // Trace Water's note sits in the Map key
       if (views && viewDef().tool === 'route') route?.mount(keyPanel.querySelector('.view-tool'));
       syncAll();
@@ -964,6 +968,8 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (e.target.closest('[data-clear]')) { for (const l of data.layers) l.show = true; dateFrom = dateTo = null; datePreset = 'all'; dateMenuOpen = false; searchText = ''; setShow('all'); renderKey(); }
       const svBtn = e.target.closest('[data-sv]');
       if (svBtn && sv) { popup?.remove(); sv.pick(svBtn.dataset.sv, svBtn.dataset.v); return; }
+      const pvBtn = e.target.closest('[data-pv]');
+      if (pvBtn && pv) { popup?.remove(); pv.pick(pvBtn.dataset.pv); renderKey(); return; }
       const viewBtn = e.target.closest('[data-view]');
       if (viewBtn && viewBtn.dataset.view !== view && views) {
         // Watershed-style tabs: the new tab's layers all ticked; Trace Water on only in its tab.
@@ -979,7 +985,8 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (viewBtn && viewBtn.dataset.view !== view) {
         // Leaving a view puts its settings back to their defaults.
         if (view === 'streets' || view === 'traffic') sv?.reset();
-        if (view === 'dots' || view === 'heat') data.layers.forEach((l, i) => { l.show = defaultShow[i]; });
+        if (view === 'parcels') pv?.reset();
+        if (view === 'dots' || view === 'parcels' || view === 'heat') data.layers.forEach((l, i) => { l.show = defaultShow[i]; });
         view = viewBtn.dataset.view;
         if (view === 'traffic' && sv) sv.mode = 'traffic';
         popup?.remove(); refresh(); renderKey();

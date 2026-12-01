@@ -194,7 +194,7 @@
    "slug": "housing-density",
    "title": "Housing Density",
    "category": "town-info",
-   "description": "Every residential building in town by number of homes, with a heatmap and a street by street view.",
+   "description": "Every residential building in town by number of homes, with lot, heatmap and street by street views.",
    "source": "umap",
    "umap": "housing-density_12",
    "thumb": "/static/thumbs/housing-density.jpg",
@@ -208,6 +208,7 @@
      { "name": "Large apartments (13+ homes)", "label": "Large apartment building" } ] },
    "skipLayers": ["Check street (review)", "Draft outlines (review)"],
    "streets": { "url": "/static/data/housing-density-streets.json" },
+   "parcels": { "url": "/static/data/housing-density-parcels.json" },
    "heatmap": { "weights": { "Single detached homes": 1, "Duplexes and homes with a suite": 2, "Triplexes and fourplexes": 3.5, "Townhouses (5 or 6 homes)": 5.5, "Apartments (7 to 12 homes)": 10, "Large apartments (13+ homes)": 18 } }
   },
   {
