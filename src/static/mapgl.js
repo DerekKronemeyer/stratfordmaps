@@ -39,14 +39,34 @@
     // The Town's photos only cover Stratford, so Esri's aerial shows underneath (`under`).
     town2025: { name: 'Aerial 2025 (Town)', tiles: ['https://tiles.stratfordmaps.ca/aerial-2025b/{z}/{x}/{y}.webp'], minzoom: 12, maxzoom: 18, bounds: [-63.1336, 46.1837, -63.0181, 46.2502], attribution: 'Imagery &copy; Town of Stratford, from the Province of PEI (2025)', under: 'aerial' },
     town2018: { name: 'Aerial 2018 (Town, detailed)', tiles: ['https://tiles.stratfordmaps.ca/aerial-2018/{z}/{x}/{y}.webp'], minzoom: 12, maxzoom: 20, bounds: [-63.1335, 46.186, -63.0265, 46.2505], attribution: 'Imagery &copy; Town of Stratford (2018)', under: 'aerial' },
-    streets: { name: 'Streets', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
+    streets: { name: 'OSM Light', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
     // OpenStreetMap's own tiles, colours flipped and muted so bright layers stand out. No key, same source as Streets.
-    dark: { name: 'Streets (dark)', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', paint: { 'raster-brightness-min': 1, 'raster-brightness-max': 0, 'raster-hue-rotate': 180, 'raster-saturation': -0.85, 'raster-contrast': 0.1 } },
+    dark: { name: 'OSM Dark', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', paint: { 'raster-brightness-min': 1, 'raster-brightness-max': 0, 'raster-hue-rotate': 180, 'raster-saturation': -0.85, 'raster-contrast': 0.1 } },
+    // OSM Clean: OpenStreetMap as vector tiles from OpenFreeMap (free, no key), drawn with only land, water and
+    // streets in soft light greys, so the map's own layers carry all the colour. No names in the tiles; the site's
+    // own street names go on top (in dark grey here, see NAME_PAINT).
+    clean: { name: 'OSM Clean', vector: 'https://tiles.openfreemap.org/planet', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', layers: (() => {
+      const W = (pairs) => ['interpolate', ['exponential', 1.6], ['zoom'], ...pairs.flat()];
+      const road = (classes) => ['all', ['==', ['geometry-type'], 'LineString'], ['match', ['get', 'class'], classes, true, false]];
+      const MAJOR = ['motorway', 'trunk', 'primary'], MID = ['secondary', 'tertiary'], MINOR = ['minor', 'residential', 'unclassified'];
+      const widths = [[MAJOR, [[8, 0.8], [12, 2.5], [15, 7], [18, 22]], 8], [MID, [[10, 0.6], [12, 1.8], [15, 5.5], [18, 18]], 10], [MINOR, [[12, 0.5], [14, 1.6], [16, 4], [18, 12]], 12], [['service'], [[14, 0.5], [16, 1.6], [18, 6]], 14]];
+      return [
+        { id: 'land', type: 'background', paint: { 'background-color': '#d8d8d5' } },
+        { id: 'water', type: 'fill', 'source-layer': 'water', paint: { 'fill-color': '#c2c9cf' } },
+        { id: 'waterway', type: 'line', 'source-layer': 'waterway', minzoom: 12, paint: { 'line-color': '#c2c9cf', 'line-width': W([[12, 0.6], [16, 2], [18, 4]]) } },
+        ...widths.map(([c, w, z]) => ({ id: `casing-${c[0]}`, type: 'line', 'source-layer': 'transportation', minzoom: z, filter: road(c), layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#c6c6c2', 'line-width': W(w.map(([zz, v]) => [zz, v + (zz >= 14 ? 1.5 : 0.6)])) } })),
+        ...widths.map(([c, w, z]) => ({ id: `road-${c[0]}`, type: 'line', 'source-layer': 'transportation', minzoom: z, filter: road(c), layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fbfbfa', 'line-width': W(w) } })),
+      ];
+    })() },
   };
+  // Each background's map layer ids (OSM Clean is several).
+  const baseLayerIds = (k) => (bases[k].vector ? bases[k].layers.map((l) => `base-${k}-${l.id}`) : [`base-${k}`]);
   const baseShown = (k, picked) => k === picked || bases[picked]?.under === k;
   // Our own street names (Streets map's Roads, built into street-labels.json) go over the aerials only:
   // the OpenStreetMap backgrounds already have names in their tiles.
-  const namesShown = (picked) => !/tile\.openstreetmap\.org/.test(bases[picked].tiles[0]);
+  const namesShown = (picked) => !/tile\.openstreetmap\.org/.test(bases[picked].tiles?.[0] || '');
+  // White names with a dark edge over the aerials; dark grey with a white edge on OSM Clean's light greys.
+  const NAME_PAINT = (picked) => (bases[picked].vector ? { 'text-color': '#5f6266', 'text-halo-color': 'rgba(255, 255, 255, 0.9)' } : { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0, 0, 0, 0.8)' });
   // Names follow the street and grow as you zoom in. Main roads (r 0) show from the town view, other streets
   // one zoom in, private lanes another; when names would overlap, the main road's wins.
   const streetNames = (picked) => ({
@@ -58,7 +78,7 @@
       'text-field': ['get', 'n'], 'text-font': ['label'], 'text-max-angle': 35, 'text-padding': 4, 'text-letter-spacing': 0.02,
       'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11.5, 15, 13, 18, 16],
     },
-    paint: { 'text-opacity': 0.75, 'text-color': '#ffffff', 'text-halo-color': 'rgba(0, 0, 0, 0.8)', 'text-halo-width': 1.4, 'text-halo-blur': 0.4 },
+    paint: { 'text-opacity': 0.75, ...NAME_PAINT(picked), 'text-halo-width': 1.4, 'text-halo-blur': 0.4 },
   });
 
   // ---------- Geometry helpers ----------
@@ -251,13 +271,15 @@
         // Fonts for the street names: Noto Sans Bold, Latin letters only (/static/fonts/label/0-255.pbf).
         glyphs: `${location.origin}/static/fonts/{fontstack}/{range}.pbf`,
         sources: {
-          ...Object.fromEntries(Object.entries(bases).map(([k, b]) => [`base-${k}`, { type: 'raster', tiles: b.tiles, tileSize: 256, minzoom: b.minzoom || 0, maxzoom: b.maxzoom, ...(b.bounds ? { bounds: b.bounds } : {}), attribution: b.attribution }])),
+          ...Object.fromEntries(Object.entries(bases).map(([k, b]) => [`base-${k}`, b.vector ? { type: 'vector', url: b.vector, attribution: b.attribution } : { type: 'raster', tiles: b.tiles, tileSize: 256, minzoom: b.minzoom || 0, maxzoom: b.maxzoom, ...(b.bounds ? { bounds: b.bounds } : {}), attribution: b.attribution }])),
           ...(cfg.streetLabels ? { 'street-names': { type: 'geojson', data: new URL(cfg.streetLabels, location.href).href } } : {}),
         },
         // Map layers are added on top later, so the names sit over the photos and under the map's own lines and pins.
         layers: [
           { id: 'bg', type: 'background', paint: { 'background-color': '#2a2d32' } },
-          ...Object.keys(bases).map((k) => ({ id: `base-${k}`, type: 'raster', source: `base-${k}`, layout: { visibility: baseShown(k, startBase) ? 'visible' : 'none' }, ...(bases[k].paint ? { paint: bases[k].paint } : {}) })),
+          ...Object.keys(bases).flatMap((k) => (bases[k].vector
+            ? bases[k].layers.map((l) => ({ ...l, id: `base-${k}-${l.id}`, ...(l.type === 'background' ? {} : { source: `base-${k}` }), layout: { ...(l.layout || {}), visibility: baseShown(k, startBase) ? 'visible' : 'none' } }))
+            : [{ id: `base-${k}`, type: 'raster', source: `base-${k}`, layout: { visibility: baseShown(k, startBase) ? 'visible' : 'none' }, ...(bases[k].paint ? { paint: bases[k].paint } : {}) }])),
           ...(cfg.streetLabels ? [streetNames(startBase)] : []),
         ],
       },
@@ -280,8 +302,11 @@
         menu.addEventListener('click', (e) => {
           const pick = e.target.closest('[data-base]');
           if (!pick) return;
-          for (const k of Object.keys(bases)) map.setLayoutProperty(`base-${k}`, 'visibility', baseShown(k, pick.dataset.base) ? 'visible' : 'none');
-          if (map.getLayer('street-names')) map.setLayoutProperty('street-names', 'visibility', namesShown(pick.dataset.base) ? 'visible' : 'none');
+          for (const k of Object.keys(bases)) for (const id of baseLayerIds(k)) map.setLayoutProperty(id, 'visibility', baseShown(k, pick.dataset.base) ? 'visible' : 'none');
+          if (map.getLayer('street-names')) {
+            map.setLayoutProperty('street-names', 'visibility', namesShown(pick.dataset.base) ? 'visible' : 'none');
+            for (const [prop, v] of Object.entries(NAME_PAINT(pick.dataset.base))) map.setPaintProperty('street-names', prop, v);
+          }
           for (const b of menu.querySelectorAll('[data-base]')) b.setAttribute('aria-checked', String(b === pick));
           open(false);
         });
