@@ -9,6 +9,7 @@ const read = (file) => JSON.parse(readFileSync(join('src', file), 'utf8'));
 const site = read('site.json');
 const { categories, maps } = read('maps.json');
 const resources = read('resources.json');
+const reports = read('reports.json');
 const lookup = read('lookup.json');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -56,10 +57,10 @@ ${extraHead}<link rel="stylesheet" href="/static/style.css">
 const facebookLink = `<a class="social" href="${esc(site.facebookUrl)}" target="_blank" rel="noopener" aria-label="Stratford Maps on Facebook" title="Facebook">${icons.facebook}</a>`;
 const logo = '<img src="/static/logo-96.png" alt="" width="36" height="36">';
 
-const navLinks = [['/', 'Maps'], ['/lookup', '<span class="nav-long">Address </span>Lookup'], ['/resources', 'Resources'], ['/about', 'About']];
+const navLinks = [['/lookup', '<span class="nav-long">Address </span>Lookup'], ['/reports', 'Reports'], ['/resources', 'Resources'], ['/about', 'About']];
 const siteHeader = (path) => `<header class="site-header">
   <a class="brand" href="/">${logo}<span>${esc(site.name)}</span></a>
-  <nav>${navLinks.map(([href, label]) => `<a href="${href}"${href === path ? ' aria-current="page"' : ''}>${label}</a>`).join('')}${facebookLink}</nav>
+  <nav>${navLinks.map(([href, label]) => `<a href="${href}"${path === href || path?.startsWith(`${href}/`) ? ' aria-current="page"' : ''}>${label}</a>`).join('')}${facebookLink}</nav>
 </header>`;
 
 const footer = `<footer class="site-footer">
@@ -131,6 +132,36 @@ ${resources.filter((r) => r.group === group).map(resourceLink).join('\n')}
 </ul>`).join('\n')}
 <p>Know of a resource I should add? ${messageMe}.</p>
 </article>`;
+
+// ---------- Reports ----------
+
+// Reports are snapshots, not kept up to date, so each shows its publish month (month + year only).
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const published = (r) => { const [y, m] = r.published.split('-').map(Number); return `Published ${MONTHS[m - 1]} ${y}`; };
+
+const reportLink = (r) => `  <li><a class="resource" href="/reports/${esc(r.slug)}"><strong>${esc(r.title)}${r.status ? ` <span>(${esc(r.status)})</span>` : ''}</strong><span>${esc(r.description)}</span><span>${published(r)}</span></a></li>`;
+
+const reportsBody = `<article class="prose">
+<h1>Reports</h1>
+<p>A closer look at information from the Town, laid out so it&rsquo;s easier to follow.</p>
+<ul class="resources">
+${reports.map(reportLink).join('\n')}
+</ul>
+</article>`;
+
+// A report's page is src/reports/<slug>.html (with {{title}}, {{published}}, {{facebook}}) plus /static/reports/<slug>.js if present; otherwise a stub.
+const reportBody = (r) => {
+  const file = join('src', 'reports', `${r.slug}.html`);
+  if (existsSync(file)) return readFileSync(file, 'utf8').replaceAll('{{title}}', esc(r.title)).replaceAll('{{published}}', published(r)).replaceAll('{{facebook}}', esc(site.facebookUrl));
+  return `<article class="prose">
+<p class="muted small"><a href="/reports">Reports</a></p>
+<h1>${esc(r.title)}</h1>
+<p class="muted small">${published(r)}</p>
+<p>${esc(r.description)} It isn&rsquo;t ready yet.</p>
+</article>`;
+};
+const reportScripts = (r) => existsSync(join('src', 'static', 'reports', `${r.slug}.js`)) ? `<script src="/static/reports/${r.slug}.js"></script>
+` : '';
 
 // ---------- Address Lookup ----------
 
@@ -286,6 +317,8 @@ writePage('lookup', page({ title: `Address Lookup | ${site.name}`, description: 
   bodyAttrs: ' data-lookup="/static/data/lookup.json"', scripts: `<script>window.LOOKUP_INFO = ${JSON.stringify(lookup)};</script>
 <script src="/static/lookup.js"></script>
 ` }));
+writePage('reports', page({ title: `Reports | ${site.name}`, description: 'A closer look at information from the Town of Stratford.', path: '/reports', body: reportsBody }));
+for (const r of reports) writePage(`reports/${r.slug}`, page({ title: `${r.title} | ${site.name}`, description: r.description, path: `/reports/${r.slug}`, body: reportBody(r), scripts: reportScripts(r) }));
 writePage('resources', page({ title: `Resources | ${site.name}`, description: 'Other useful maps and tools for Stratford and PEI.', path: '/resources', body: resourcesBody }));
 writeFileSync(join(OUT, '404.html'), bust(page({ title: `Page not found | ${site.name}`, description: 'Page not found.', body: notFoundBody })));
 writePage('home', redirect('/'));
@@ -300,7 +333,7 @@ for (const m of mapsWithPages) {
 }
 
 // Search engines: list every real page (not redirects or the 404) and point crawlers at the list.
-const sitemapPaths = ['/', '/about', '/lookup', '/resources', ...mapsWithPages.map((m) => `/${m.slug}`)];
+const sitemapPaths = ['/', '/about', '/lookup', '/reports', ...reports.map((r) => `/reports/${r.slug}`), '/resources', ...mapsWithPages.map((m) => `/${m.slug}`)];
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${sitemapPaths.map((p) => `<url><loc>${site.url}${p}</loc></url>`).join('\n')}
