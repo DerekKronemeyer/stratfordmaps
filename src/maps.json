@@ -254,7 +254,7 @@
    "slug": "building-permits",
    "title": "Building Permits",
    "category": "town-info",
-   "description": "Building permits issued since 2018, from new homes and apartments to decks, fences and signs.",
+   "description": "Building permits issued since 2004, from new homes and apartments to decks, fences and signs.",
    "source": "hub",
    "thumb": "/static/thumbs/building-permits.jpg",
    "dates": { "field": "_date", "label": "Issued" },

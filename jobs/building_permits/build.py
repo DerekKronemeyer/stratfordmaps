@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'src' / 'static' / 'data' / 'building-permits.json'
-MIN_PERMITS = 1000  # about 1,545 in Nov 2026; fewer means the hub is broken, so keep the last file
+MIN_PERMITS = 2500  # about 3,620 placed in Dec 2026 (2004 on); fewer means the hub is broken, so keep the last file
 
 # Map key: (category, group, label, colour, shape, radius). Each group is one colour; inside a group, new homes differ by
 # size (bigger dot = bigger building) and everything else by shape. Listed top to bottom as the Map key shows them.
@@ -92,21 +92,21 @@ def day(iso):
     return f"{d.strftime('%b')} {d.day}, {d.year}"
 
 
-def hub_rows():
+def hub_rows(sql=SQL):
     cmd = os.environ.get('HUB_PSQL')
     if not cmd:
         env = ROOT / '.env'
         if env.exists():
             cmd = next((l.split('=', 1)[1].strip() for l in env.read_text(encoding='utf-8').splitlines() if l.startswith('HUB_PSQL=')), None)
     cmd = shlex.split(cmd) if cmd else ['docker', 'exec', '-i', 'maps-db', 'psql', '-U', 'datahub', '-d', 'datahub', '-At']
-    out = subprocess.run(cmd, input=SQL, capture_output=True, text=True, encoding='utf-8', check=True).stdout
+    out = subprocess.run(cmd, input=sql, capture_output=True, text=True, encoding='utf-8', check=True).stdout
     return [json.loads(l) for l in out.splitlines() if l.startswith('{')]
 
 
 def main():
     ps = hub_rows()
     if len(ps) < MIN_PERMITS:
-        sys.exit(f'Only {len(ps)} permits came back from the hub; expected about 1,500. Left the map as it was.')
+        sys.exit(f'Only {len(ps)} permits came back from the hub; expected about 3,600. Left the map as it was.')
     layers = {c[0]: [] for c in CATS}
     hidden = [p['id'] for p in ps if p['address'] and not safe_address(tidy_address(p['address']))]
     for p in ps:
@@ -139,7 +139,7 @@ def main():
             'description': (f'Building permits the Town of Stratford has issued since {min(dates)[:4]}, {n:,} in all, from new homes and apartments '
                             'to decks, fences and signs. Each mark sits on the permit\'s address. The colour shows what kind of project it is, '
                             'and for new homes a bigger dot means a bigger building.\n\n'
-                            'The map is built from the weekly and monthly permit reports the Town posts on its '
+                            'The map is built from the weekly, monthly and yearly permit reports the Town posts on its '
                             '[[https://townofstratford.ca/business-development/building-permits-development-applications/permits-reports/|permits page]]. '
                             'Those reports have some typos and missing addresses, and not every permit appears in them, so a few permits may be '
                             'missing or in the wrong spot. For the official details of a permit, click its mark and open the Town\'s permit report. '
