@@ -1,0 +1,30 @@
+<article class="report">
+<div class="prose">
+<p class="muted small"><a href="/reports">Reports</a></p>
+<h1>{{title}}</h1>
+<p class="muted small">{{published}}</p>
+<p>This chart shows how many building permits the Town of Stratford issued for new homes each year, by the type of home.</p>
+</div>
+
+<div class="view-toggle"><button type="button" id="view-toggle" aria-pressed="false">See the numbers as a table</button>
+<p class="muted small sankey-hint" id="chart-hint">Hover over or tap a bar to see the numbers for that year.</p></div>
+<div id="charts">
+<div class="permits-chart" id="chart-permits"><ul class="chart-legend"></ul><svg role="img" aria-label="Bar chart of new home permits in Stratford by year and type of home, 2004 to 2025. The same numbers are available as a table with the button above."></svg></div>
+</div>
+<div class="numbers" id="permits-numbers" hidden><div class="numbers-tables" id="permits-table"></div></div>
+<div class="sankey-tip" id="chart-tip" hidden></div>
+
+<div class="prose">
+<h2>What this counts</h2>
+<p>Each permit is counted from the Town&rsquo;s permit reports, using the type of home the Town listed it as. A single detached permit that includes a secondary suite counts as single detached. Cottages, which the Town lists as their own type, are shown separately.</p>
+<p>This counts permits, not homes. One permit for a row of townhouses or an apartment building can cover many homes, and a permit isn&rsquo;t a finished home. To see where each permit is, have a look at the <a href="/building-permits">Building Permits map</a>.</p>
+<p>Each year&rsquo;s count was checked against the totals the Town prints in its yearly summary, and they match. The only differences are renovations and other work on existing buildings that the Town includes in some totals, and one permit the Town listed in 2022 but left out of that year&rsquo;s total. A few permits are listed twice or with a typo in the permit number, and each one is counted once. Every permit counted is in <a href="/static/reports/new-home-permits.csv" download>this spreadsheet</a>, with the Town report it&rsquo;s from.</p>
+<p>2026 isn&rsquo;t included because the Town hasn&rsquo;t posted its 2026 summary yet.</p>
+
+<h2>Sources</h2>
+<ul class="sources">
+<li><a href="https://townofstratford.ca/business-development/building-permits-development-applications/permits-reports/" target="_blank" rel="noopener">Town of Stratford building permit reports, including the yearly summaries for 2004 to 2025</a></li>
+</ul>
+<p>Spotted something that looks off? <a href="{{facebook}}">Message me on Facebook</a>.</p>
+</div>
+</article>
