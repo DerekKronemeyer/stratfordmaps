@@ -11,8 +11,10 @@
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
     "binding": "ASSETS",
-    // These pages go through the Worker first, so a shared link to one place previews its photo (sharePage in src/worker.js).
-    "run_worker_first": ["/christmas-lights"]
+    // Paths that go through the Worker first. With a list here, every other path is answered by the static files alone
+    // (their 404 page included), so the API must be listed too. /christmas-lights: a shared link to one place previews
+    // its photo (sharePage in src/worker.js).
+    "run_worker_first": ["/api/*", "/christmas-lights"]
   },
   // Address Lookup counts. Query them in the Cloudflare dashboard: Storage & databases > D1 > stratfordmaps-stats > Console.
   "d1_databases": [{ "binding": "DB", "database_name": "stratfordmaps-stats", "database_id": "f79b7e00-6ca9-4def-ba4c-d3f2be217e10" }],
