@@ -332,6 +332,7 @@ body.site { overflow-x: clip; }
   .map-buttons span { display: none; }
   .map-buttons button { padding: 9px; }
   .map-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; min-width: 0; max-width: none; max-height: 60%; border-radius: var(--radius) var(--radius) 0 0; }
+  .map-panel--combo { min-height: 222px; } /* Pools and Solar: as tall as its tallest tab (Streets), so the tabs and Show buttons stay put */
   .site-header nav, .map-bar nav { gap: 14px; }
 }
 @media (max-width: 560px) { .nav-long { display: none; } }

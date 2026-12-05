@@ -303,6 +303,7 @@
     const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
     let pv = null; // Lots view (`parcels` in maps.json, parcels.js)
+    let cv = null; // Pools and Solar's Show switch with Lots and Streets tabs (`combo` in maps.json, combo.js), set once the map exists
     let picked = new Set(linkComps.length ? linkComps : comps.keys()); // components ticked in that list
     const boundsOf = (features) => features.flatMap((f) => allCoords(f.geometry.coordinates))
       .reduce(([[w, s], [e, n]], [x, y]) => [[Math.min(w, x), Math.min(s, y)], [Math.max(e, x), Math.max(n, y)]], [[180, 90], [-180, -90]]);
@@ -333,8 +334,8 @@
     const words = () => fold(searchText).split(/\s+/).filter(Boolean);
     const searchOk = (p) => !cfg.search || words().every((w) => (p._q || '').includes(w));
     const searchExpr = () => (!cfg.search || !words().length ? true : ['all', ...words().map((w) => ['in', w, ['get', '_q']])]);
-    const showOk = (p) => (showMode === 'all' || (showMode === 'completed') === isDone(p)) && dateOk(p) && searchOk(p);
-    const showFilter = () => ['all', showMode === 'all' ? true : showMode === 'completed' ? doneExpr : ['!', doneExpr], dateExpr(), searchExpr()];
+    const showOk = (p) => (showMode === 'all' || (showMode === 'completed') === isDone(p)) && dateOk(p) && searchOk(p) && (!cv || cv.ok(p));
+    const showFilter = () => ['all', showMode === 'all' ? true : showMode === 'completed' ? doneExpr : ['!', doneExpr], dateExpr(), searchExpr(), cv ? cv.expr() : true];
     // Maps with an aerial background in uMap open on the Town's 2025 photos (one consistent look across Stratford).
     // A map can pick its own starting background in maps.json ("background": "dark").
     const startBase = bases[cfg.background] ? cfg.background : /World_Imagery|aerial|satellite/i.test(`${data.basemap?.url} ${data.basemap?.name}`) || !data.basemap ? 'town2025' : 'streets';
@@ -364,6 +365,7 @@
       },
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    if (cfg.combo && window.ComboView) { cv = window.ComboView(map, data, cfg.combo, fillPoints); cv.applyShow(); cv.onLegend = () => renderKey(); }
     const geolocate = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true });
     map.addControl(geolocate, 'top-right');
     if (document.fullscreenEnabled) map.addControl(new maplibregl.FullscreenControl(), 'top-right');
@@ -581,6 +583,7 @@
       }
       if (sv) { sv.active = view === 'streets' || view === 'traffic'; sv.refresh(); }
       if (pv) { pv.active = view === 'parcels'; pv.refresh(); }
+      if (cv) { cv.view = view; cv.refresh(); }
       for (const l of data.layers) for (const { f, mk } of markers[l.key] || []) featureShown(l, f.properties) && !HOUSING_VIEWS.includes(view) ? mk.addTo(map) : mk.remove(); // pins hide in heatmap view
     }
 
@@ -723,10 +726,12 @@
       if (views && params.get('view')) fitView(false);
       if (cfg.streets && window.StreetsView) { sv = window.StreetsView(map, data, cfg.streets); sv.onLegend = () => renderKey(); }
       if (cfg.parcels && window.ParcelsView) { pv = window.ParcelsView(map, data, cfg.parcels, cfg.heatmap?.weights || {}, fillPoints); refresh(); }
+      if (cv) { cv.mount(); refresh(); }
       map.on('click', (e) => {
         if (flow?.active || route?.active) return;
         if ((view === 'streets' || view === 'traffic') && sv) return sv.click(e, htmlPopup);
         if (view === 'parcels' && pv) return pv.click(e, htmlPopup);
+        if ((view === 'parcels' || view === 'streets') && cv) return cv.click(e, htmlPopup);
         const badge = badgeAt(e.point);
         if (badge) return showStack(badge.properties.stack);
         const f = hitAt(e.point);
@@ -734,6 +739,7 @@
       });
       map.on('mousemove', (e) => {
         if (flow?.active) return;
+        if (cv && (view === 'parcels' || view === 'streets')) { map.getCanvas().style.cursor = map.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: cv.layers() }).length ? 'pointer' : ''; return; }
         map.getCanvas().style.cursor = view === 'traffic' ? 'crosshair' : view === 'streets' ? 'pointer' : view === 'parcels' ? (map.queryRenderedFeatures(e.point, { layers: ['pv-fill'] }).length ? 'pointer' : '') : badgeAt(e.point) || hitAt(e.point) ? 'pointer' : '';
         if (view === 'traffic') sv?.hover(e);
       });
@@ -1017,6 +1023,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
     function renderKey() {
       const toggle = cfg.components ? `<div class="mode-toggle" role="group" aria-label="Map key view">${[['layers', 'Layers'], ['components', cfg.components.label]].map(([k, label]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${esc(label)}</button>`).join('')}</div>`
         : views ? `<div class="mode-toggle" role="group" aria-label="Map view">${views.map((v) => `<button type="button" data-view="${v.key}" aria-pressed="${view === v.key}">${esc(v.label)}</button>`).join('')}</div>`
+        : cfg.combo ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ['parcels', 'Lots'], ['streets', 'Streets']].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>`
         : cfg.heatmap || cfg.streets ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ...(cfg.parcels ? [['parcels', 'Lots']] : []), ...(cfg.heatmap ? [['heat', 'Heatmap']] : []), ...(cfg.streets ? [['streets', 'Streets'], ['traffic', 'Traffic']] : [])].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>` : '';
       // Options for the current view, under the switch.
       // Streets: its own options (with its colour legend at the bottom). Heatmap: a colour legend at the bottom of the card.
@@ -1027,6 +1034,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       const heatLegend = view === 'heat' ? '<div class="heat-legend"></div><div class="sv-legend-labels"><span>Fewer homes</span><span>More homes</span></div>' : '';
       keyPanel.classList.toggle('map-panel--wide', mode === 'components');
       // The layer list belongs to Dots, Parcels and Heatmap; Streets and Traffic always count every building.
+      if (cv) { keyPanel.classList.add('map-panel--wide', 'map-panel--combo'); keyPanel.innerHTML = `${toggle}${cv.html(layerCount)}`; return; } // Pools and Solar: its Show switch stands in for the layer list
       keyPanel.innerHTML = `${toggle}${viewOptions}${mode === 'components' ? compsHtml() : !['streets', 'traffic'].includes(view) ? layersHtml() : ''}${heatLegend}${view === 'parcels' && pv ? pv.legendHtml() : ''}`;
       if (views && viewDef().tool === 'flow') flow?.mount(keyPanel.querySelector('.view-tool')); // Trace Water's note sits in the Map key
       if (views && viewDef().tool === 'route') route?.mount(keyPanel.querySelector('.view-tool'));
@@ -1095,6 +1103,8 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (e.target.closest('[data-clear]')) { for (const l of data.layers) l.show = true; dateFrom = dateTo = null; datePreset = 'all'; dateMenuOpen = false; searchText = ''; setShow('all'); renderKey(); }
       const svBtn = e.target.closest('[data-sv]');
       if (svBtn && sv) { popup?.remove(); sv.pick(svBtn.dataset.sv, svBtn.dataset.v); return; }
+      const cvBtn = e.target.closest('[data-cv]');
+      if (cvBtn && cv) { popup?.remove(); cv.pick(cvBtn.dataset.cv, cvBtn.dataset.v).then(() => { refresh(); renderKey(); }); renderKey(); return; }
       const pvBtn = e.target.closest('[data-pv]');
       if (pvBtn && pv) { popup?.remove(); pv.pick(pvBtn.dataset.pv); renderKey(); return; }
       const viewBtn = e.target.closest('[data-view]');
@@ -1114,6 +1124,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         if (view === 'streets' || view === 'traffic') sv?.reset();
         if (view === 'parcels') pv?.reset();
         if (view === 'dots' || view === 'parcels' || view === 'heat') data.layers.forEach((l, i) => { l.show = defaultShow[i]; });
+        cv?.applyShow(); // Pools and Solar keeps its Show choice from tab to tab
         view = viewBtn.dataset.view;
         if (view === 'traffic' && sv) sv.mode = 'traffic';
         popup?.remove(); refresh(); renderKey();

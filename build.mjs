@@ -280,9 +280,9 @@ const mapPage = (m) => `${head({
   ${m.leaderboard ? '<div id="leaders-panel" class="map-panel map-panel--leaders" hidden></div>' : ''}
   ${m.submissions ? '<div id="submit-panel" class="map-panel map-panel--submit" hidden></div>' : ''}
 </div>
-<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl })};</script>
+<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
-${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
+${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
 </body>
 </html>
 `;
@@ -354,6 +354,7 @@ writeFileSync(join(OUT, '404.html'), bust(page({ title: `Page not found | ${site
 writePage('home', redirect('/'));
 writePage('feedback', redirect('/about#feedback'));
 writePage('wards', redirect('/electoral-boundaries')); // renamed 2026-11-28 (was Municipal Wards)
+writePage('house-stats', redirect('/pools-and-solar')); // became Pools and Solar 2026-12 ($1M sales, Blurred and Waterfront dropped)
 
 const mapsWithPages = maps.filter((m) => m.source === 'umap' || m.source === 'hub'); // hub: data file written by a job (Building Permits draft)
 writePage('walking/network', networkPage());

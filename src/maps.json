@@ -202,13 +202,15 @@
    "thumb": "/static/thumbs/wildlife.jpg"
   },
   {
-   "slug": "house-stats",
-   "title": "House Stats",
-   "category": "town-info",
-   "description": "Homes that sold for $1M+, plus pools, solar panels and waterfront properties.",
+   "slug": "pools-and-solar",
+   "title": "Pools and Solar",
+   "category": "environmental",
+   "description": "Homes with a backyard pool or solar panels.",
    "source": "umap",
    "umap": "house-stats_11",
-   "thumb": "/static/thumbs/house-stats.jpg"
+   "thumb": "/static/thumbs/pools-and-solar.jpg",
+   "skipLayers": ["Sold for a Million+", "Blurred", "Waterfront"],
+   "combo": { "layers": { "pool": "Pools", "solar": "Solar Panels" }, "homes": "/static/data/housing-density.json", "parcels": "/static/data/housing-density-parcels.json", "streets": "/static/data/housing-density-streets.json" }
   },
   {
    "slug": "housing-density",

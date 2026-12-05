@@ -125,7 +125,7 @@ def main():
         }
         layers.setdefault(p['category'], []).append({'type': 'Feature', 'properties': {k: v for k, v in props.items() if v != ''},
                                                      'geometry': {'type': 'Point', 'coordinates': [p['lng'], p['lat']]}})
-    basemap = json.loads((OUT.parent / 'house-stats.json').read_text(encoding='utf-8'))['basemap']
+    basemap = json.loads((OUT.parent / 'pools-and-solar.json').read_text(encoding='utf-8'))['basemap']
     out_layers = []
     for key, group, name, color, shape, radius in reversed(CATS):  # the data runs bottom layer first; the Map key lists the top one first
         if layers[key]:
