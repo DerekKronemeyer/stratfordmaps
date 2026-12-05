@@ -167,6 +167,18 @@ for (const m of targets) {
     ...(dataOnly.length ? { dataOnly } : {}),
   };
   mkdirSync(DATA, { recursive: true });
-  writeFileSync(join(DATA, `${m.slug}.json`), JSON.stringify(out));
+  // uMap sometimes marks a map as saved when nothing in it changed. Then the file is left alone (its old `updated` kept),
+  // so the sync doesn't commit and deploy a timestamp-only change.
+  const file = join(DATA, `${m.slug}.json`);
+  if (existsSync(file)) {
+    try {
+      const old = JSON.parse(readFileSync(file, 'utf8'));
+      if (JSON.stringify({ ...old, updated: out.updated }) === JSON.stringify(out)) {
+        console.log(`${m.slug}: no changes`);
+        continue;
+      }
+    } catch { /* unreadable: write it fresh */ }
+  }
+  writeFileSync(file, JSON.stringify(out));
   console.log(`${m.slug}: ${layers.map((l) => `${l.name} (${l.features.length})`).join(', ')}${dataOnly.length ? `; data only: ${dataOnly.map((l) => `${l.name} (${l.features.length})`).join(', ')}` : ''}`);
 }
