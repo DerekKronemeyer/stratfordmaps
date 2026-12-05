@@ -147,6 +147,7 @@
   // Share (maps with votes): a link that opens the map on this place. Phones get their own share menu, computers copy the
   // link. The page's link preview shows the place's photo (sharePage in src/worker.js). Each share is counted for the stats page.
   const SHARE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  let sharing = false; // a phone share menu that hasn't finished yet
   const shareBtn = (id, name) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -155,10 +156,17 @@
     const label = btn.querySelector('span');
     btn.addEventListener('click', async () => {
       const url = `${location.origin}${location.pathname}?feature=${encodeURIComponent(id)}`;
-      let shared = false;
-      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
-        try { await navigator.share({ title: `${name} | ${cfg.title}`, url }); shared = true; } catch { /* closed the share menu */ }
-      } else {
+      let shared = false, copy = !(navigator.share && window.matchMedia('(pointer: coarse)').matches);
+      // Some phone browsers never finish a share after an app was picked from the menu, and then refuse every later
+      // share until the page reloads ("an earlier share has not yet completed"). Then the link is copied instead.
+      if (!copy && sharing) copy = true;
+      if (!copy) {
+        sharing = true;
+        try { await navigator.share({ title: `${name} | ${cfg.title}`, url }); shared = true; }
+        catch (err) { if (err.name !== 'AbortError') copy = true; } // AbortError: the menu was closed
+        finally { sharing = false; }
+      }
+      if (copy) {
         try { await navigator.clipboard.writeText(url); shared = true; label.textContent = 'Link copied'; } catch { label.textContent = 'Couldn’t copy'; }
         setTimeout(() => { label.textContent = 'Share'; }, 2500);
       }
