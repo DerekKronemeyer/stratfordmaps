@@ -229,6 +229,7 @@ body.site { overflow-x: clip; }
 .maplibregl-popup-content .stack-back:hover { text-decoration: underline; }
 .maplibregl-popup-content img { display: block; width: 100%; height: auto; border-radius: 6px; margin-top: 4px; }
 .maplibregl-popup.has-photo-box { width: 340px; }
+.maplibregl-popup.has-photo-box.has-thumbs { width: min(290px, calc(100vw - 24px)); }
 .maplibregl-popup-content img { cursor: zoom-in; }
 /* Full-screen photo viewer: wheel zooms, drag moves, click closes. */
 .photo-viewer { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(0, 0, 0, .7); cursor: zoom-out; touch-action: none; overflow: hidden; }

@@ -828,6 +828,7 @@
       for (const row of box.querySelectorAll('.maplibregl-popup-content p')) {
         if (row.querySelectorAll('img').length < 2 || !photoOnly(row)) continue;
         row.classList.add('thumbs');
+        for (const br of row.querySelectorAll('br')) br.remove(); // photos on separate lines: a <br> would take a grid column
         const prev = row.previousElementSibling;
         if (photoOnly(prev) && prev.querySelectorAll('img').length === 1) { row.prepend(prev.querySelector('img')); prev.remove(); }
         for (const img of row.querySelectorAll('img')) img.src = img.src.replace(/\/(square|medium)\./, '/small.'); // sharp enough at thumbnail size
@@ -836,6 +837,7 @@
       // they load and never changes.
       for (const img of box.querySelectorAll('img')) if (img.src.includes('inaturalist-open-data') && !img.closest('.thumbs')) img.classList.add('photo-box');
       if (box.querySelector('.photo-box, .thumbs')) box.classList.add('has-photo-box'); // full width from the start, so its size is final
+      if (box.querySelector('.thumbs') && !box.querySelector('.photo-box')) box.classList.add('has-thumbs'); // a row of thumbnails needs less room
       // Placement, done once before the popup is seen so it never jumps: above the dot if it fits, else below,
       // leaning left or right near the side edges. If it fits neither way, the map moves first (no animation).
       const shown = popup;
