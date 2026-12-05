@@ -32,7 +32,7 @@
 
   panel.innerHTML = `<div class="lb-head"><span class="key-head">Add a location</span></div>
 <form class="submit-form" novalidate>
-  <p class="submit-intro">Know a house that’s lit up for Christmas? Send in a photo and it will go on the map after a quick check.</p>
+  <p class="submit-intro">Know a house that’s lit up for Christmas? Send in a photo and it will go on the map once it has been reviewed and approved.</p>
   <label class="submit-label" for="submit-address">Address</label>
   <div class="submit-address">
     <input id="submit-address" type="text" autocomplete="off" spellcheck="false" placeholder="Start typing, e.g. 25 Earl Drive" aria-autocomplete="list" aria-controls="submit-suggest">
@@ -150,7 +150,7 @@
         photo = null;
         preview.hidden = true;
         pickText.textContent = 'Take or choose a photo';
-        say(`Thanks! Your photo of ${out.address} will show on the map after a quick check.`, 'good');
+        say(`Thanks! Your photo of ${out.address} has been sent. Each photo is reviewed and approved by hand, so it may take a while to show on the map.`, 'good');
       } else say(ERRORS[out.error] || 'That didn’t go through. Please try again.', 'bad');
     } catch { say('That didn’t go through. Please try again.', 'bad'); }
     window.turnstile?.reset(widget); // a token works once
