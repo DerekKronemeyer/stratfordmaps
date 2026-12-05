@@ -256,9 +256,12 @@
    "slug": "short-term-rentals",
    "title": "Short Term Rentals",
    "category": "town-info",
-   "description": "Airbnb, VRBO and Booking.com listings in Stratford (as of Dec 2025).",
+   "description": "Short-term rental listings and Tourism PEI licences (as of Dec 2026).",
    "source": "umap",
    "umap": "short-term-rentals_14",
+   "search": true,
+   "searchPlaceholder": "Search addresses, names, licences…",
+   "infoLinks": [{ "href": "https://www.princeedwardisland.ca/en/feature/licensed-tourism-accommodations-search", "text": "Look up licensed accommodations on the Province's website" }],
    "thumb": "/static/thumbs/short-term-rentals.jpg"
   },
   {
