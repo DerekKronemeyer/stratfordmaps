@@ -355,6 +355,7 @@ writePage('home', redirect('/'));
 writePage('feedback', redirect('/about#feedback'));
 writePage('wards', redirect('/electoral-boundaries')); // renamed 2026-11-28 (was Municipal Wards)
 writePage('house-stats', redirect('/pools-and-solar')); // became Pools and Solar 2026-12 ($1M sales, Blurred and Waterfront dropped)
+writePage('postal-services', redirect('/')); // dropped 2026-12-05 (map kept in uMap, postal-services_15)
 
 const mapsWithPages = maps.filter((m) => m.source === 'umap' || m.source === 'hub'); // hub: data file written by a job (Building Permits draft)
 writePage('walking/network', networkPage());

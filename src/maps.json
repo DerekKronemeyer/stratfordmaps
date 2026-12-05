@@ -267,15 +267,6 @@
    "thumb": "/static/thumbs/short-term-rentals.jpg"
   },
   {
-   "slug": "postal-services",
-   "title": "Postal Services",
-   "category": "town-info",
-   "description": "Mailboxes and post offices.",
-   "source": "umap",
-   "umap": "postal-services_15",
-   "thumb": "/static/thumbs/postal-services.jpg"
-  },
-  {
    "slug": "building-permits",
    "title": "Building Permits",
    "category": "town-info",
