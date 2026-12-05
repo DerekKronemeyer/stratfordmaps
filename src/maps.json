@@ -1,6 +1,11 @@
 {
  "categories": [
   {
+   "id": "seasonal",
+   "title": "Seasonal",
+   "seasonal": true
+  },
+  {
    "id": "transportation",
    "title": "Transportation"
   },
@@ -22,6 +27,21 @@
   }
  ],
  "maps": [
+  {
+   "slug": "christmas-lights",
+   "title": "Christmas Lights",
+   "category": "seasonal",
+   "description": "Christmas light displays around town, shared by neighbours. Vote for your favourite.",
+   "source": "umap",
+   "umap": "christmas-lights_19",
+   "thumb": "/static/thumbs/christmas-lights.jpg",
+   "votes": true,
+   "submissions": true,
+   "festive": true,
+   "season": { "layer": "Christmas {year} Locations" },
+   "infoLinks": [{ "href": "https://www.facebook.com/profile.php?id=61581360677578", "text": "Message me on Facebook" }],
+   "leaderboard": { "votes": true, "title": "Most votes" }
+  },
   {
    "slug": "at-plan",
    "title": "AT Plan 2023",

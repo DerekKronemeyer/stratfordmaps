@@ -201,6 +201,20 @@ body.site { overflow-x: clip; }
 .maplibregl-popup-content p { margin: 0 0 8px; color: var(--muted); }
 .maplibregl-popup-content p:last-child { margin-bottom: 0; }
 .maplibregl-popup-content p.status { color: var(--text); }
+/* Vote button (maps with votes): fills over a second while the vote is sent; the note line's space is kept so nothing moves. */
+.maplibregl-popup-content .vote { margin-top: 10px; }
+.maplibregl-popup-content .vote-row { display: flex; align-items: center; gap: 12px; }
+.maplibregl-popup-content .vote-btn { position: relative; overflow: hidden; flex: 1; height: 36px; border: 1px solid var(--pin); border-radius: 6px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.maplibregl-popup-content .vote-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.maplibregl-popup-content .vote-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--pin); opacity: .45; }
+.maplibregl-popup-content .vote-btn.sending { cursor: progress; }
+.maplibregl-popup-content .vote-btn.sending .vote-fill { width: 100%; transition: width 1s linear; }
+.maplibregl-popup-content .vote-btn.done { background: var(--pin); color: #fff; cursor: default; }
+.maplibregl-popup-content .vote-btn:disabled:not(.done) { opacity: .55; cursor: default; }
+.maplibregl-popup-content .vote-text { position: relative; }
+.maplibregl-popup-content .vote-count { min-width: 5.5em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.maplibregl-popup-content .vote-note { margin: 6px 0 0; font-size: 0.85rem; }
+.maplibregl-popup-content .vote-note[hidden] { display: block; visibility: hidden; }
 .maplibregl-popup-content p.h { margin: 12px 0 4px; color: var(--text); }
 .maplibregl-popup-content ul, .maplibregl-popup-content ol { margin: 0 0 8px; padding-left: 20px; color: var(--muted); }
 .maplibregl-popup-content li { margin: 2px 0; }
@@ -237,6 +251,8 @@ body.site { overflow-x: clip; }
 .map-panel .lb-who { min-width: 0; font-weight: 600; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-panel .lb-who a { color: var(--text); text-decoration: none; }
 .map-panel .lb-who a:hover { text-decoration: underline; }
+.map-panel .lb-place { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.map-panel .lb-place:hover { text-decoration: underline; }
 .map-panel .lb-bar { display: block; height: 4px; margin-top: 4px; width: var(--w); border-radius: 2px; background: var(--accent); opacity: .7; }
 .map-panel .lb-1 .lb-bar { background: #f2c94c; opacity: 1; }
 .map-panel .lb-2 .lb-bar { background: #dfe6ee; opacity: 1; }
@@ -480,3 +496,41 @@ body.site { overflow-x: clip; }
 .permits-chart svg .total { fill: var(--text); font-size: 12px; font-weight: 700; }
 .permits-chart svg .bar { cursor: pointer; }
 .numbers caption { caption-side: top; }
+/* Add a location panel (src/static/submit.js): address with suggestions, one photo, Turnstile, Send. */
+.map-panel--submit .lb-head { border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 8px; }
+.submit-form p { margin: 0; }
+.submit-intro { font-size: 0.92rem; }
+.submit-label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 0.9rem; }
+.submit-address { position: relative; }
+.map-panel .submit-form input[type=text] { width: 100%; height: auto; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+.submit-form input[type=text]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.submit-suggest { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 3; margin: 0; padding: 4px 0; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
+.submit-suggest[hidden] { display: none; }
+.submit-suggest li { padding: 6px 10px; cursor: pointer; font-size: 0.92rem; }
+.submit-suggest li:hover, .submit-suggest li.active { background: var(--surface-hover); }
+.map-panel .submit-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; } /* the label below is the button */
+.submit-pick { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 0.92rem; cursor: pointer; }
+.submit-pick:hover { background: var(--surface-hover); }
+.submit-file:focus-visible + .submit-pick { outline: 2px solid var(--accent); outline-offset: 1px; }
+.submit-hint { margin-top: 4px !important; font-size: 0.82rem; color: var(--muted); }
+.submit-preview { display: block; width: 100%; max-height: 180px; object-fit: contain; margin-top: 8px; border-radius: 6px; background: #111; }
+.submit-preview[hidden] { display: none; }
+.submit-turnstile { margin-top: 12px; min-height: 65px; }
+.submit-btn { margin-top: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 8px; background: var(--accent); color: #10261a; font: inherit; font-weight: 700; cursor: pointer; }
+.submit-btn:disabled { opacity: .6; cursor: progress; }
+.submit-msg { margin-top: 8px !important; font-size: 0.88rem; }
+.submit-msg:empty { display: none; } /* only takes room when there is a message (it sits below Send, so Send never moves) */
+.submit-msg.good { color: var(--accent); }
+.submit-msg.bad { color: #f08a8a; }
+/* "festive" titles (maps.json): letters alternate green and red, e.g. Christmas Lights. */
+.festive-green { color: #7dcf8e; }
+.festive-red { color: #ec8585; }
+/* Voting maps: the top 10 pins get a green ring (--pin-ring, set in mapgl.js) and their rank in white. */
+.pin--ranked .pin-head b { color: #fff; font-size: calc(0.8rem * var(--pin-scale, 1)); text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+/* Off-season on a seasonal map: the popup says when voting opens instead of showing the button. */
+.maplibregl-popup-content .vote-closed { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+/* Share button in a place's popup (maps with votes), to the right of the vote button; the vote total sits beside the name. */
+.maplibregl-popup-content .share-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid #43c463; border-radius: 6px; background: none; color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
+.maplibregl-popup-content .share-btn:hover { background: var(--surface-hover); }
+.maplibregl-popup-content h3.has-count { display: flex; align-items: baseline; gap: 12px; }
+.maplibregl-popup-content h3.has-count .vote-count { margin-left: auto; min-width: 0; font-size: 0.85rem; font-weight: 400; white-space: nowrap; }

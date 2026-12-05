@@ -21,6 +21,8 @@ const icons = {
   facebook: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.79-4.69 4.53-4.69 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.25h3.33l-.53 3.49h-2.8V24C19.61 23.1 24 18.1 24 12.07z"/></svg>',
   legend: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4.5" width="4" height="4" rx="1" fill="currentColor"/><rect x="3" y="10" width="4" height="4" rx="1" fill="currentColor"/><rect x="3" y="15.5" width="4" height="4" rx="1" fill="currentColor"/><path d="M10 6.5h11M10 12h11M10 17.5h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 4M17 6h2.5a2.5 2.5 0 0 1-2.6 4M12 14v4M8 20.5h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  // camera with a plus at the top right (submit.js removes the .plus path to reuse it as a plain camera)
+  camera: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 10h2.5l1.3-2.2h6.4l1.3 2.2H17a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="10" cy="14.6" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path class="plus" d="M20 1.5v7M16.5 5h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
   drop: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   info: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg>',
   externalArrow: '<span aria-hidden="true">&#8599;</span>',
@@ -30,6 +32,15 @@ const icons = {
 
 // `path` (like "/walking") sets the page's address for link previews; `image` is the preview picture.
 // Map pages use their card photo (640x360); other pages fall back to the logo.
+// Seasonal maps (`season` in maps.json, e.g. Christmas Lights) take votes Dec 1 to Dec 24 and new locations Dec 1 to Dec 20, Atlantic time (winners announced Christmas Day). A season is named for
+// its December (Dec 2026 = 2026, still 2026 until Dec 1, 2027); off-season it's the last one that ran. Sets window.SEASON = { year, open, submitOpen }
+// on every page. src/worker.js has the same rule (keep them in step). On the dev site `?today=2027-03-01` pretends it's that day.
+const seasonScript = `window.SEASON = (() => {
+  const q = ['127.0.0.1', 'localhost'].includes(location.hostname) && new URLSearchParams(location.search).get('today');
+  const atl = new Date((q ? Date.parse(q + 'T12:00:00Z') : Date.now()) - 4 * 3600e3);
+  const y = atl.getUTCFullYear(), m = atl.getUTCMonth();
+  return { year: m === 11 ? y : y - 1, open: m === 11 && atl.getUTCDate() <= 24, submitOpen: m === 11 && atl.getUTCDate() <= 20 };
+})();`;
 const head = ({ title, description, path, image, extraHead = '' }) => `<!doctype html>
 <html lang="en">
 <head>
@@ -49,6 +60,7 @@ ${image ? `<meta property="og:image:width" content="640">
 ` : ''}<meta name="theme-color" content="#1f2125">
 <link rel="icon" href="/static/favicon.png">
 <script>if (['127.0.0.1', 'localhost'].includes(location.hostname)) document.querySelector('link[rel=icon]').href = '/static/favicon-dev.png'; // grey tab icon on the dev site</script>
+<script>${seasonScript}</script>
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 ${extraHead}<link rel="stylesheet" href="/static/style.css">
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "dcb4e8cff9d44692b51cd52b5c36fafe"}'></script>
@@ -81,11 +93,18 @@ ${scripts}</body>
 
 // ---------- Home ----------
 
+// `"festive": true` in maps.json: the title's letters alternate green and red (screen readers get the plain title).
+const titleHtml = (m) => {
+  if (!m.festive) return esc(m.title);
+  let n = 0;
+  const letters = [...m.title].map((c) => (c === ' ' ? ' ' : `<span class="festive-${n++ % 2 ? 'red' : 'green'}">${esc(c)}</span>`)).join('');
+  return `<span class="sr-only">${esc(m.title)}</span><span aria-hidden="true">${letters}</span>`;
+};
 const card = (m) => {
   const external = m.source === 'external';
   return `<a class="card" href="${esc(mapHref(m))}"${external ? ' target="_blank" rel="noopener"' : ''}>
   <div class="thumb thumb--${esc(m.category)}">${m.thumb ? `<img src="${esc(m.thumb)}" alt="" loading="lazy">` : ''}</div>
-  <div class="card-body"><h3>${esc(m.title)}${external ? ` ${icons.externalArrow}` : ''}</h3><p>${esc(m.description)}</p>${external ? '<span class="badge">External</span>' : ''}</div>
+  <div class="card-body"><h3>${titleHtml(m)}${external ? ` ${icons.externalArrow}` : ''}</h3><p>${esc(m.description)}</p>${external ? '<span class="badge">External</span>' : ''}</div>
 </a>`;
 };
 
@@ -93,12 +112,14 @@ const homeBody = `<section class="intro">
   <h1 class="sr-only">${esc(site.name)}</h1>
   <p>${esc(site.tagline)}</p>
 </section>
-${categories.map((c) => `<section class="category">
+${categories.map((c) => `<section class="category"${c.seasonal ? ' data-seasonal' : ''}>
   <h2>${esc(c.title)}</h2>
   <div class="grid">
 ${maps.filter((m) => m.category === c.id).map(card).join('\n')}
   </div>
-</section>`).join('\n')}`;
+</section>`).join('\n')}
+<script>// Off-season, seasonal sections (\`"seasonal": true\` categories) move below all the others. Runs before the page shows.
+if (!SEASON.open) { const all = document.querySelectorAll('section.category'); for (const s of document.querySelectorAll('section[data-seasonal]')) all[all.length - 1].after(s); }</script>`;
 
 // ---------- About and Resources ----------
 
@@ -242,7 +263,7 @@ const mapPage = (m) => `${head({
 <header class="map-bar">
   <a class="brand" href="/" title="All maps">${logo}<span class="brand-name">${esc(site.name)}</span></a>
   <span class="sep" aria-hidden="true">/</span>
-  <h1>${esc(m.title)}</h1>
+  <h1>${titleHtml(m)}</h1>
   <nav>${facebookLink}</nav>
 </header>
 <div class="map-wrap">
@@ -251,15 +272,17 @@ const mapPage = (m) => `${head({
     <button type="button" id="map-key" aria-label="Map key" title="Map key" aria-controls="key-panel" aria-expanded="false">${icons.legend}<span>Map key</span></button>
     <button type="button" id="map-info" aria-label="Info" title="Info" aria-controls="info-panel" aria-expanded="false">${icons.info}<span>Info</span></button>
     ${m.leaderboard ? `<button type="button" id="map-leaders" aria-label="Leaderboard" title="Leaderboard" aria-controls="leaders-panel" aria-expanded="false">${icons.trophy}<span>Leaderboard</span></button>` : ''}
+    ${m.submissions ? `<button type="button" id="map-submit" aria-label="Add a location" title="Add a location" aria-controls="submit-panel" aria-expanded="false">${icons.camera}<span>Add a location</span></button>` : ''}
     ${m.flow && !(m.views || []).some((v) => v.tool === 'flow') ? `<button type="button" id="map-flow" aria-label="Trace Water" title="Trace Water" aria-pressed="false">${icons.drop}<span>Trace Water</span></button>` : ''}
   </div>
   <div id="key-panel" class="map-panel" hidden></div>
   <div id="info-panel" class="map-panel map-panel--info" hidden>${infoText(m)}</div>
   ${m.leaderboard ? '<div id="leaders-panel" class="map-panel map-panel--leaders" hidden></div>' : ''}
+  ${m.submissions ? '<div id="submit-panel" class="map-panel map-panel--submit" hidden></div>' : ''}
 </div>
-<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, spread: !!m.spread, streetLabels: streetLabelsUrl })};</script>
+<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
-${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>
+${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
 </body>
 </html>
 `;
@@ -310,6 +333,13 @@ const writePage = (path, html) => {
 rmSync(OUT, { recursive: true, force: true });
 cpSync(join('src', 'static'), join(OUT, 'static'), { recursive: true });
 writeFileSync(join(OUT, 'static', 'data', 'street-labels.json'), streetLabels);
+// Every Stratford civic address, one "slug|12 Keppoch Road" per line, from the Address Lookup data. The photo submissions
+// form suggests from it and the Worker checks against it (a text search, so it stays well inside the Worker's CPU limit).
+{
+  const { streets, addresses } = JSON.parse(readFileSync(join('src', 'static', 'data', 'lookup.json'), 'utf8'));
+  const lines = addresses.map(([no, street]) => `${no} ${streets[street]}`).map((a) => `${a.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}|${a}`);
+  writeFileSync(join(OUT, 'static', 'data', 'addresses.txt'), `\n${lines.join('\n')}\n`);
+}
 
 writePage('', page({ title: `${site.name} | maps of Stratford, PEI`, description: site.tagline, path: '/', body: homeBody }));
 writePage('about', page({ title: `About | ${site.name}`, description: 'About Stratford Maps, an independent mapping project.', path: '/about', body: aboutBody }));

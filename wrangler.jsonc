@@ -10,8 +10,12 @@
     "directory": "./dist",
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // These pages go through the Worker first, so a shared link to one place previews its photo (sharePage in src/worker.js).
+    "run_worker_first": ["/christmas-lights"]
   },
   // Address Lookup counts. Query them in the Cloudflare dashboard: Storage & databases > D1 > stratfordmaps-stats > Console.
-  "d1_databases": [{ "binding": "DB", "database_name": "stratfordmaps-stats", "database_id": "f79b7e00-6ca9-4def-ba4c-d3f2be217e10" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "stratfordmaps-stats", "database_id": "f79b7e00-6ca9-4def-ba4c-d3f2be217e10" }],
+  // Photo submissions waiting for approval (see src/worker.js). Secrets set with `wrangler secret put`: TURNSTILE_SECRET, SUBMISSIONS_KEY.
+  "r2_buckets": [{ "binding": "SUBMISSIONS", "bucket_name": "stratfordmaps-submissions" }]
 }

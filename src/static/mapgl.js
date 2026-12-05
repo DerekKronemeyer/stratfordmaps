@@ -95,6 +95,77 @@
   // Maps with a done checkbox (`done` in maps.json, e.g. the AT Plan's "Completed") draw ticked features
   // with a coloured edge and let the Map key show all, planned or completed features.
   const done = cfg.done;
+  // Votes (`votes` in maps.json): a vote button in each place's popup. One vote per page load (a new load can vote
+  // again), and each vote takes a second to go through, shown as the button filling up.
+  // Seasonal maps (`season` in maps.json): votes go only to places on the season's layer, and only Dec 1 to Dec 24
+  // (window.SEASON, set in every page's head by build.mjs). Off-season the counts are the last season's final results.
+  const season = cfg.season ? { ...window.SEASON, layer: cfg.season.layer.replace('{year}', window.SEASON.year) } : null;
+  const votes = cfg.votes ? { counts: {}, voted: null, sending: false, open: !season || season.open } : null;
+  const votable = (l, p) => votes && p.id && (!season || l.name === season.layer);
+  if (votes) fetch(`/api/votes?map=${encodeURIComponent(cfg.votes)}`).then((r) => (r.ok ? r.json() : {})).then((c) => { votes.counts = c.counts || {}; votes.onChange?.(); }).catch(() => {});
+  const voteWords = (n) => `${n} ${n === 1 ? 'vote' : 'votes'}`;
+  const voteBox = (id) => {
+    const el = document.createElement('div');
+    el.className = 'vote';
+    if (!votes.open) {
+      const n = votes.counts[id] || 0;
+      el.innerHTML = `<div class="vote-row"><span class="vote-closed">Voting opens December 1</span>${n ? `<span class="vote-count">${voteWords(n)} in ${season.year}</span>` : ''}</div>`;
+      return el;
+    }
+    const mine = votes.voted === id;
+    el.innerHTML = `<div class="vote-row"><button type="button" class="vote-btn${mine ? ' done' : ''}"${votes.voted ? ' disabled' : ''}><span class="vote-fill"></span><span class="vote-text">${mine ? '♥ Voted' : votes.voted ? 'Already voted' : '♡ Vote for this one'}</span></button><span class="vote-count">${voteWords(votes.counts[id] || 0)}</span></div><p class="vote-note"${votes.voted ? '' : ' hidden'}>Thanks for voting!</p>`;
+    const btn = el.querySelector('.vote-btn'), text = el.querySelector('.vote-text'), count = el.querySelector('.vote-count'), note = el.querySelector('.vote-note');
+    btn.addEventListener('click', async () => {
+      if (votes.voted || votes.sending) return;
+      votes.sending = true;
+      btn.classList.add('sending');
+      text.textContent = 'Sending your vote…';
+      try {
+        const [res] = await Promise.all([
+          fetch('/api/vote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ map: cfg.votes, feature: id }) }),
+          new Promise((r) => setTimeout(r, 1000)),
+        ]);
+        if (!res.ok) throw Object.assign(new Error('vote'), { status: res.status });
+        votes.counts[id] = (await res.json()).count;
+        votes.voted = id;
+        btn.classList.replace('sending', 'done');
+        btn.disabled = true;
+        text.textContent = '♥ Voted';
+        count.textContent = voteWords(votes.counts[id]);
+        note.hidden = false;
+        votes.onChange?.();
+      } catch (err) {
+        btn.classList.remove('sending');
+        // 403: voting closed while the page was open (the Worker decides); 429: Cloudflare's limit on rapid-fire votes.
+        if (err.status === 403) { btn.disabled = true; text.textContent = 'Voting has closed'; }
+        else text.textContent = err.status === 429 ? 'Too many votes at once. Wait a moment' : 'That didn’t go through. Try again';
+      }
+      votes.sending = false;
+    });
+    return el;
+  };
+  // Share (maps with votes): a link that opens the map on this place. Phones get their own share menu, computers copy the
+  // link. The page's link preview shows the place's photo (sharePage in src/worker.js). Each share is counted for the stats page.
+  const SHARE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const shareBtn = (id, name) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'share-btn';
+    btn.innerHTML = `${SHARE_ICON}<span>Share</span>`;
+    const label = btn.querySelector('span');
+    btn.addEventListener('click', async () => {
+      const url = `${location.origin}${location.pathname}?feature=${encodeURIComponent(id)}`;
+      let shared = false;
+      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ title: `${name} | ${cfg.title}`, url }); shared = true; } catch { /* closed the share menu */ }
+      } else {
+        try { await navigator.clipboard.writeText(url); shared = true; label.textContent = 'Link copied'; } catch { label.textContent = 'Couldn’t copy'; }
+        setTimeout(() => { label.textContent = 'Share'; }, 2500);
+      }
+      if (shared) fetch('/api/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ map: cfg.votes, feature: id }) }).catch(() => {});
+    });
+    return btn;
+  };
   const isDone = (p) => !!done && ['true', '1', 'yes'].includes(String(p[done.field]).toLowerCase());
   const doneExpr = done ? ['in', ['downcase', ['to-string', ['get', done.field]]], ['literal', ['true', '1', 'yes']]] : false;
   // Popup table rows: every field except name, description, id, the done checkbox and hidden _style fields.
@@ -328,6 +399,19 @@
     // ---------- Drawing the layers ----------
 
     const markers = {}; // layer key -> [{ f, mk }] HTML pin markers
+    // Voting maps: the leaderboard's top 10 (votes.rank, id -> 1..10) get a green ring and their rank on their pins. Runs when
+    // the counts change and when the pins are made, whichever comes last.
+    const RANK_RING = '#43c463';
+    const rankPins = () => {
+      if (!votes?.rank) return;
+      for (const list of Object.values(markers)) for (const { f, mk } of list) {
+        const el = mk.getElement(), r = votes.rank.get(f.properties.id);
+        if (r) el.style.setProperty('--pin-ring', RANK_RING); else el.style.removeProperty('--pin-ring');
+        el.classList.toggle('pin--ranked', !!r);
+        el.querySelector('.pin-head b').textContent = r || '';
+        el.setAttribute('aria-label', r ? `${f.properties.name}, number ${r}` : f.properties.name || '');
+      }
+    };
     const clickable = []; // MapLibre layer ids that open a popup, topmost first
     const layerOf = {}; // MapLibre layer id -> our layer
     // A feature's own style if it has one, otherwise the layer's.
@@ -580,6 +664,7 @@
           if (featureShown(l, p)) mk.addTo(map);
           return { f, mk };
         });
+        rankPins();
       }
 
       if (cfg.spread) {
@@ -714,6 +799,15 @@
         .setHTML(`${p.name ? `<h3>${esc(p.name).replace(/\n/g, '<br>')}</h3>` : ''}${status}${rows ? `<table>${rows}</table>` : ''}${p.description ? richText(p.description) : ''}`)
         .addTo(map);
       const box = popup.getElement();
+      if (votable(l, p)) box.querySelector('.maplibregl-popup-content').append(voteBox(p.id));
+      if (votes && p.id) { // Share to the right of the vote button (on its own for a past season's place)
+        let voteRow = box.querySelector('.vote-row');
+        if (!voteRow) box.querySelector('.maplibregl-popup-content').append(voteRow = Object.assign(document.createElement('div'), { className: 'vote vote-row' }));
+        voteRow.append(shareBtn(p.id, p.name));
+        // The vote total sits beside the name at the top.
+        const count = box.querySelector('.vote-count'), title = box.querySelector('.maplibregl-popup-content h3');
+        if (count && title) { title.classList.add('has-count'); title.append(count); }
+      }
       // A row of extra photos (a paragraph of only images) shows as thumbnails. When there is one, the big photo above it
       // joins the row too, so every photo is a same-size thumbnail (clicking any opens it full screen).
       const photoOnly = (p) => p && p.tagName === 'P' && p.querySelector('img') && p.textContent.trim() === '';
@@ -1035,7 +1129,36 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
     // counted from a hidden field (`_by`), all time and every layer, whatever the filters show.
     const lb = cfg.leaderboard;
     const lbPanel = document.getElementById('leaders-panel');
-    if (lb && lbPanel) {
+    if (lb?.votes && votes && lbPanel) {
+      // Votes mode (`"leaderboard": { "votes": true }`): the 10 places with the most votes, live from the vote counts.
+      // Clicking a row opens that place's popup.
+      const places = new Map();
+      for (const l of data.layers) for (const f of l.features) if (votable(l, f.properties)) places.set(f.properties.id, [l, f]); // this season's places only
+      const render = () => {
+        // Ties share a rank (40, 40, 31 votes rank 1, 1, 3), and everyone ranked 10 or better is shown, so a tie at 10th can make 11 rows.
+        const sorted = Object.entries(votes.counts).filter(([id, n]) => places.has(id) && n > 0)
+          .sort((a, b) => b[1] - a[1] || places.get(a[0])[1].properties.name.localeCompare(places.get(b[0])[1].properties.name));
+        const top = sorted.map(([id, n]) => [id, n, 1 + sorted.filter(([, m]) => m > n).length]).filter(([, , r]) => r <= 10);
+        const most = top.length ? top[0][1] : 1;
+        const total = Object.entries(votes.counts).filter(([id]) => places.has(id)).reduce((s, [, n]) => s + n, 0);
+        lbPanel.innerHTML = `<div class="lb-head"><span class="key-head">${esc(lb.title || 'Leaderboard')}</span><span class="lb-sub">${season ? `${season.year} season${votes.open ? '' : ', final results'}` : 'This season'}</span></div>
+${top.length ? `<ol class="lb">${top.map(([id, n, r]) => `<li class="lb-row${r <= 3 ? ` lb-${r}` : ''}"><span class="lb-rank">${r}</span><span class="lb-who"><button type="button" class="lb-place" data-id="${esc(id)}">${esc(places.get(id)[1].properties.name)}</button><span class="lb-bar" style="--w:${Math.max(4, Math.round((100 * n) / most))}%"></span></span><span class="lb-n">${n.toLocaleString('en-CA')}</span></li>`).join('')}</ol>` : ''}
+<p class="lb-foot">${votes.open ? (total ? `${total.toLocaleString('en-CA')} ${total === 1 ? 'vote' : 'votes'} so far. Click a house on the map to vote for your favourite.` : 'No votes yet. Click a house on the map to vote for your favourite.') : `${total ? `${total.toLocaleString('en-CA')} ${total === 1 ? 'vote' : 'votes'} in ${season.year}. ` : ''}Voting opens again December 1.`}</p>`;
+        votes.rank = new Map(top.map(([id, , r]) => [id, r])); // the same ranks on the map's pins
+        rankPins();
+      };
+      lbPanel.addEventListener('click', (e) => {
+        const btn = e.target.closest('.lb-place');
+        if (!btn) return;
+        const [l, f] = places.get(btn.dataset.id);
+        const at = centerOf(f.geometry);
+        if (narrow) show(null);
+        map.jumpTo({ center: at, zoom: Math.max(map.getZoom(), 15) });
+        showPopup(l, f, at);
+      });
+      votes.onChange = render;
+      render();
+    } else if (lb && lbPanel) {
       const tally = new Map();
       for (const l of data.layers) for (const f of l.features) { const who = f.properties[lb.field]; if (who) tally.set(who, (tally.get(who) || 0) + 1); }
       const top = [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
