@@ -41,7 +41,7 @@ body.site { overflow-x: clip; }
 .category h2 { margin: 32px 0 12px; font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
 
 /* Card grid */
-.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; } /* 6 across on desktop, 4 on tablets, 3 on phones */
+.grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; } /* 5 across on desktop (the most maps in a category), 4 on tablets, 3 on phones */
 @media (max-width: 1100px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; color: var(--text); text-decoration: none; transition: background 0.15s, border-color 0.15s, transform 0.15s; }
 .card:hover { background: var(--surface-hover); border-color: #4a4f57; transform: translateY(-2px); }
