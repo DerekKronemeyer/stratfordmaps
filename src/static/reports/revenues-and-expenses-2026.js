@@ -10,34 +10,47 @@
     'Provincial Municipal Support': 'A yearly grant from the Province to the Town. The Town&rsquo;s budget calls it the CUSA grant.',
     'Amortization of Tangible Capital Assets': 'Also called depreciation. The cost of things the Town owns, like buildings, roads and vehicles, spread over the years they&rsquo;re used. It&rsquo;s an accounting cost, not money paid out this year.',
     'Interest on Long Term Debt': 'Interest on money the Town borrowed for capital projects. Paying back the amount borrowed (the principal) isn&rsquo;t counted here.',
-    'Operating Surplus': 'What was left after the year&rsquo;s expenses. The Town has said any year-end surplus goes into a reserve, money set aside for future projects like the Community Campus.',
+    'Business Park expansion': 'Part of what was left after the year&rsquo;s expenses. 57% of the operating surplus came from the Stratford Business Park and is set aside for a future expansion of the Business Park.',
+    'Community Growth and other reserves': 'Part of what was left after the year&rsquo;s expenses. 36% of the operating surplus came from the Town and was moved into reserves, including the Community Growth Reserve, money set aside for future projects. The unspent Housing Accelerator Fund money is shown with the Housing Accelerator Fund instead.',
+    'Utility capital project reserves': 'Part of what was left after the year&rsquo;s expenses. 7% of the operating surplus came from the Stratford Utility Corporation and was moved into its reserves for future water and sewer projects.',
+    'Unspent Housing Accelerator Fund': 'Housing Accelerator Fund money received in the year but not spent by the end of it, so it&rsquo;s part of what was left after the year&rsquo;s expenses.',
     'Stratford Utility Corporation': 'The Town&rsquo;s water and sewer utility, a separate corporation paid for by water and sewer bills.',
-    'Stratford Utility Corp': 'The Town&rsquo;s water and sewer utility, a separate corporation paid for by water and sewer bills.',
+    'Utility expenses': 'What the water and sewer utility spent running the water and sewer systems, paid for by water and sewer bills.',
     'Stratford Business Park': 'The Town&rsquo;s business park corporation, which runs the Stratford Business Park.',
+    'Business Park expenses': 'What the Business Park corporation spent, paid for by its own revenue.',
     'CMHC Housing Accelerator Funding': 'Federal money from the Canada Mortgage and Housing Corporation that can only be spent on the Town&rsquo;s Housing Accelerator Fund projects.',
-    'Housing Accelerator Fund': 'Projects paid for by the federal Housing Accelerator Fund, aimed at getting more homes built faster.',
+    'Housing Accelerator Fund projects': 'Projects paid for by the federal Housing Accelerator Fund, aimed at getting more homes built faster.',
   };
 
-  // [group, colour, [[item, amount]...]]. Colours are the validated dark categorical slots, matched across both sides where it's the same thing.
+  // [group, colour, [[item, amount]...]]. Colours are the validated dark categorical slots.
+  // The three flows property tax doesn't pay for come first on both sides, in the same order and colour, so their ribbons run straight across.
+  // Their parts of the operating surplus sit in their own groups (surplus split per the Town's Winter 2027 newsletter, 57/36/7%;
+  // the amounts are each body's revenue minus its spending, which matches those shares).
+  const BYPASS = [
+    ['Stratford Utility Corporation', '#338ced', [['Stratford Utility Corporation', 3929004]], [['Utility expenses', 3795792], ['Utility capital project reserves', 133212]]],
+    ['Stratford Business Park', '#b08a5a', [['Stratford Business Park', 1223208]], [['Business Park expenses', 105890], ['Business Park expansion', 1117318]]],
+    ['Housing Accelerator Fund', '#0aac23', [['CMHC Housing Accelerator Funding', 765912]], [['Housing Accelerator Fund projects', 616338], ['Unspent Housing Accelerator Fund', 149574]]],
+  ];
   const REVENUE = [
+    ...BYPASS.map(([, color, rev]) => [rev[0][0], color, rev]),
     ['Property tax', '#8a9099', [['Property tax', 8007435]]],
-    ['Utility and Business Park', '#338ced', [['Stratford Utility Corporation', 3929004], ['Stratford Business Park', 1223208]]],
-    ['Government funding', '#00a888', [['Provincial Municipal Support', 2289305], ['CMHC Housing Accelerator Funding', 765912]]],
+    ['Provincial Municipal Support', '#7a8089', [['Provincial Municipal Support', 2289305]]],
     ['Fees and other', '#a3a8b0', [['Rental', 893525], ['Development Permits', 178977], ['Recreation Programs', 173292], ['Police Fines', 129414], ['Other', 268029]]],
   ];
   const EXPENSES = [
-    ['Utility', '#338ced', [['Stratford Utility Corp', 3795792]]],
+    ...BYPASS.map(([name, color, , exp]) => [name, color, exp]),
     ['Staff', '#e76624', [['Salaries, Wages & Benefits', 3040341]]],
     ['Protective services', '#00a888', [['Fire Protection', 1512896], ['Police Protection', 1509408], ['Emergency Services Centre', 146192]]],
     ['Roads, transit and infrastructure', '#d28e05', [['Roads Conveyed to Province', 524089], ['Transit', 421458], ['Street Lighting & Electricity', 365955], ['Snow Removal', 272406], ['Buildings & Grounds Maintenance', 174565], ['Other - Infrastructure', 212737]]],
     ['Capital and debt', '#e24d8b', [['Amortization of Tangible Capital Assets', 1259209], ['Interest on Long Term Debt', 317673]]],
-    ['Housing and development', '#0aac23', [['Housing Accelerator Fund', 616338], ['Business Park', 105890], ['Other - Planning', 6179]]],
+    ['Planning', '#b9bec6', [['Other - Planning', 6179]]],
     ['Recreation and community', '#9887ef', [['Arts, Culture & Events', 119784], ['Community Engagement', 104578], ['Rec Programs', 100555], ['Other - Recreation', 153149]]],
     ['General government', '#eb6263', [['Mayor & Council', 224695], ['Professional Fees', 153769], ['Insurance', 140699], ['Other - General', 381310], ['Other - Finance', 254455]]],
-    ['Operating surplus', '#6b7078', [['Operating Surplus', 1943979]]],
+    // The Town's 36% of the surplus ($693,449) less the unspent Housing Accelerator Fund money shown above.
+    ['Community Growth and other reserves', '#6b7078', [['Community Growth and other reserves', 543875]]],
   ];
   // Not paid for by property tax: these have their own funding, and the surplus isn't spending.
-  const NOT_TAX = new Set(['Stratford Utility Corp', 'Business Park', 'Housing Accelerator Fund', 'Operating Surplus']);
+  const NOT_TAX = new Set([...BYPASS.map((g) => g[0]), 'Community Growth and other reserves']);
   const DEFAULT_TAX = 6040; // $400,000 assessment at $1.51 per $100 (the Town's own example)
   const TOWN_SHARE = 51 / 151;
 
@@ -73,7 +86,6 @@
 
   // ---------- Sankey ----------
   const svg = document.getElementById('sankey'), tip = document.getElementById('sankey-tip');
-  const expanded = new Set(EXPENSES.map((g) => g[0]));
   const W = 1700, NODE = 10, K = 420 / TOTAL, MINSLOT = 20, GAP = 5, TOP = 16;
   const X = [330, 600, 850, 1040, 1350];
 
@@ -84,7 +96,7 @@
     const stack = (groups, groupCol, itemCol, open) => {
       let y = 0;
       const out = groups.map(([name, color, items]) => {
-        const g = add({ name, value: gsum(items), col: groupCol, color, items, group: groupCol === 3 && items.length > 1 });
+        const g = add({ name, value: gsum(items), col: groupCol, color, items });
         if (items.length > 1 && open(name)) {
           g.kids = items.map(([n, v]) => { const node = add({ name: n, value: v, col: itemCol, color, y }); y += Math.max(node.h, MINSLOT) + GAP; return node; });
         } else { g.kids = []; g.slotY = y; y += Math.max(g.h, MINSLOT) + GAP; }
@@ -94,7 +106,7 @@
       return { groups: out, height: y };
     };
     const rev = stack(REVENUE, 1, 0, () => true);
-    const exp = stack(EXPENSES, 3, 4, (name) => expanded.has(name));
+    const exp = stack(EXPENSES, 3, 4, () => true);
     // Centre both sides and the total on the same middle line.
     const mid = TOP + Math.max(rev.height, exp.height) / 2;
     for (const side of [rev, exp]) {
@@ -107,21 +119,41 @@
         if (g.kids.length) { const a = g.kids[0].y, b = g.kids.at(-1).y + Math.max(g.kids.at(-1).h, MINSLOT); g.y = (a + b) / 2 - g.h / 2; }
         else g.y = g.slotY + (Math.max(g.h, MINSLOT) - g.h) / 2;
       });
-      for (let i = 1; i < groups.length; i++) groups[i].y = Math.max(groups[i].y, groups[i - 1].y + groups[i - 1].h + 12);
+      for (let i = 1; i < groups.length; i++) groups[i].y = Math.max(groups[i].y, groups[i - 1].y + Math.max(groups[i - 1].h, MINSLOT - GAP) + 12);
       const dy = mid - (groups[0].y + groups.at(-1).y + groups.at(-1).h) / 2;
       groups.forEach((g) => { g.y += dy; });
     };
     place(rev.groups);
     place(exp.groups);
     const total = add({ name: 'Total revenue', value: TOTAL, col: 2, color: '#ebecee' });
-    total.y = mid - total.h / 2;
+    total.y = 0;
+    // Line the matched flows (the first BYPASS.length groups) up with where their ribbons meet the total bar, so they run
+    // nearly straight across. The rest keep their spacing and move together to sit just below. Items move with their group.
+    const align = (groups) => {
+      let cum = 0, bottom = -Infinity;
+      groups.slice(0, BYPASS.length).forEach((g) => {
+        const y = Math.max(cum, bottom + 8), d = y - g.y;
+        g.y = y; g.kids.forEach((k) => { k.y += d; });
+        bottom = g.y + Math.max(g.h, MINSLOT - GAP); cum += g.h;
+      });
+      const rest = groups.slice(BYPASS.length), d = bottom + 12 - rest[0].y;
+      rest.forEach((g) => { g.y += d; g.kids.forEach((k) => { k.y += d; }); });
+      const kids = groups.flatMap((g) => g.kids);
+      for (let i = 1; i < kids.length; i++) kids[i].y = Math.max(kids[i].y, kids[i - 1].y + Math.max(kids[i - 1].h, MINSLOT) + GAP);
+    };
+    align(rev.groups);
+    align(exp.groups);
+    // Shift everything so the topmost label sits at TOP.
+    const minY = Math.min(...nodes.map((n) => n.y)), shift = TOP + 4 - minY;
+    nodes.forEach((n) => { n.y += shift; });
+    const maxY = Math.max(...nodes.map((n) => n.y + Math.max(n.h, MINSLOT)));
     // Links in node order, so ribbons don't cross at either end.
     rev.groups.forEach((g) => g.kids.forEach((k) => links.push({ s: k, t: g, v: k.value, color: g.color })));
     rev.groups.forEach((g) => links.push({ s: g, t: total, v: g.value, color: g.color }));
     exp.groups.forEach((g) => links.push({ s: total, t: g, v: g.value, color: g.color }));
     exp.groups.forEach((g) => g.kids.forEach((k) => links.push({ s: g, t: k, v: k.value, color: g.color })));
     links.forEach((l) => { l.y0 = l.s.y + l.s.out; l.s.out += l.v * K; l.y1 = l.t.y + l.t.in; l.t.in += l.v * K; });
-    return { nodes, links, height: 2 * mid };
+    return { nodes, links, height: maxY + TOP };
   }
 
   const el = (tag, attrs, parent = svg) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
@@ -154,15 +186,12 @@
       const left = n.col === 0 || (solo && n.col === 1), right = n.col === 4 || (solo && n.col === 3);
       const cy = n.y + Math.max(n.h, MINSLOT - GAP) / 2;
       const x = left ? X[n.col] - 8 : right ? X[n.col] + NODE + 8 : X[n.col] + NODE + 6;
-      const g = el('g', { class: n.group ? 'node node--group' : 'node' });
+      const g = el('g', { class: 'node' });
       el('rect', { x: X[n.col], y: n.y, width: NODE, height: Math.max(n.h, 1.5), fill: n.color, rx: 2 }, g);
       const t = el('text', { x, y: cy + 4, 'text-anchor': left ? 'end' : 'start', class: right || left ? '' : 'halo' }, g);
       t.textContent = `${n.name}  `;
       el('tspan', { class: 'val' }, t).textContent = short(n.value);
-      if (n.group) {
-        el('tspan', { class: 'val' }, t).textContent = expanded.has(n.name) ? '  −' : '  +';
-        g.addEventListener('click', (ev) => { ev.stopPropagation(); tip.hidden = true; expanded.has(n.name) ? expanded.delete(n.name) : expanded.add(n.name); draw(); });
-      } else hover(g, tipFor(n.name, n.value));
+      hover(g, tipFor(n.name, n.value));
     }
   }
   draw();
@@ -188,22 +217,49 @@
   });
 
   // ---------- Where do my property taxes go? ----------
-  const taxGroups = EXPENSES.map(([name, color, items]) => [name, color, items.filter(([n]) => !NOT_TAX.has(n))]).filter((g) => g[2].length);
+  const taxGroups = EXPENSES.filter(([name]) => !NOT_TAX.has(name));
   const TAX_SPEND = sum(taxGroups.map((g) => gsum(g[2])));
   const input = document.getElementById('tax-input'), result = document.getElementById('tax-result');
   input.value = DEFAULT_TAX;
   // A plain text box (no up/down arrows); commas and a $ are fine.
   const amount = () => parseFloat(input.value.replace(/[^0-9.]/g, ''));
+  const taxItems = taxGroups.flatMap(([, , items]) => items.map(([, v]) => v));
+  const cents = (c) => `$${(c / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  // Groups open and close like an accordion; which ones are open survives re-renders while typing. All start closed.
+  const open = new Set();
+  const multi = taxGroups.filter((g) => g[2].length > 1).map((g) => g[0]);
+  const bar = (name, v, max, color, cls = '') => `<div class="tax-row${cls}"><span class="tax-name">${esc(name)}</span><span class="tax-amt">${cents(v)}</span></div><div class="tax-track"><div class="tax-fill" style="width:${(v / max * 100).toFixed(2)}%;background:${color}"></div></div>`;
   function renderTax() {
     const raw = amount();
-    const tax = raw > 0 ? raw : DEFAULT_TAX; // empty or zero goes back to the starting example
-    const town = tax * TOWN_SHARE, province = tax - town;
-    const rows = [['Province of PEI', '#8a9099', province, 'Set and spent by the Province.']]
-      .concat(taxGroups.map(([name, color, items]) => items.length > 1 ? [name, color, town * gsum(items) / TAX_SPEND, items.map(([n, v]) => `${esc(n)} ${full(town * v / TAX_SPEND)}`).join(' &middot; ')] : [items[0][0], color, town * items[0][1] / TAX_SPEND, '']));
-    const max = Math.max(...rows.map((r) => r[2]));
-    result.innerHTML = `<p class="tax-summary">Of your <strong>${full(tax)}</strong>, <strong>${full(province)}</strong> went to the Province and <strong>${full(town)}</strong> went to the Town.</p>
-<ul class="tax-bars">${rows.map(([name, color, v, detail]) => `<li><div class="tax-row"><span class="tax-name">${esc(name)}</span><span class="tax-amt">${full(v)}</span></div><div class="tax-track"><div class="tax-fill" style="width:${(v / max * 100).toFixed(2)}%;background:${color}"></div></div>${detail ? `<div class="tax-detail">${detail}</div>` : ''}</li>`).join('')}</ul>`;
+    const tax = Math.round((raw > 0 ? raw : DEFAULT_TAX) * 100); // in cents; empty or zero goes back to the starting example
+    const town = Math.round(tax * TOWN_SHARE), province = tax - town;
+    // Split the Town's cents by share, then hand leftover cents to the largest remainders so the rows add up exactly.
+    const exact = taxItems.map((v) => town * v / TAX_SPEND), split = exact.map(Math.floor);
+    let left = town - sum(split);
+    exact.map((x, i) => [x - split[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { split[i]++; left--; } });
+    let k = 0;
+    const groups = taxGroups.map(([name, color, items]) => ({ name, color, items: items.map(([n]) => [n, split[k++]]) }));
+    groups.forEach((g) => { g.total = sum(g.items.map((i) => i[1])); });
+    const max = Math.max(province, ...groups.map((g) => g.total));
+    const allOpen = multi.every((n) => open.has(n));
+    result.innerHTML = `<p class="tax-summary">Of your <strong>${cents(tax)}</strong>, <strong>${cents(province)}</strong> went to the Province and <strong>${cents(town)}</strong> went to the Town.</p>
+<div class="tax-toggle-all"><button type="button" id="tax-toggle-all" aria-pressed="${allOpen}">${allOpen ? 'Close all' : 'Open all'}</button></div>
+<ul class="tax-bars"><li>${bar('Province of PEI', province, max, '#8a9099')}<div class="tax-detail">Set and spent by the Province.</div></li>${groups.map((g) => g.items.length > 1
+      ? `<li><details data-group="${esc(g.name)}"${open.has(g.name) ? ' open' : ''}><summary>${bar(g.name, g.total, max, g.color)}</summary><ul class="tax-sub">${g.items.map(([n, v]) => `<li>${bar(n, v, max, g.color)}</li>`).join('')}</ul></details></li>`
+      : `<li>${bar(g.items[0][0], g.total, max, g.color)}</li>`).join('')}</ul>`;
   }
+  result.addEventListener('toggle', (e) => {
+    const name = e.target.dataset.group;
+    e.target.open ? open.add(name) : open.delete(name);
+    const btn = document.getElementById('tax-toggle-all'), all = multi.every((n) => open.has(n));
+    btn.textContent = all ? 'Close all' : 'Open all'; btn.setAttribute('aria-pressed', String(all));
+  }, true);
+  result.addEventListener('click', (e) => {
+    if (e.target.id !== 'tax-toggle-all') return;
+    const openAll = !multi.every((n) => open.has(n));
+    open.clear(); if (openAll) multi.forEach((n) => open.add(n));
+    renderTax();
+  });
   input.addEventListener('input', renderTax);
   input.addEventListener('change', () => { if (!(amount() > 0)) { input.value = DEFAULT_TAX; renderTax(); } });
   renderTax();
