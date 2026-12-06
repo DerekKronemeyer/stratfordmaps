@@ -210,7 +210,7 @@
    "umap": "house-stats_11",
    "thumb": "/static/thumbs/pools-and-solar.jpg",
    "skipLayers": ["Sold for a Million+", "Blurred", "Waterfront"],
-   "combo": { "layers": { "pool": "Pools", "solar": "Solar Panels" }, "homes": "/static/data/housing-density.json", "parcels": "/static/data/housing-density-parcels.json", "streets": "/static/data/housing-density-streets.json" }
+   "combo": { "layers": { "pool": "Pools", "solar": "Solar Panels" }, "homes": "/static/data/housing-density.json", "parcels": "/static/data/housing-density-parcels.json" }
   },
   {
    "slug": "housing-density",

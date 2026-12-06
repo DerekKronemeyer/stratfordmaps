@@ -303,7 +303,7 @@
     const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
     let pv = null; // Lots view (`parcels` in maps.json, parcels.js)
-    let cv = null; // Pools and Solar's Show switch with Lots and Streets tabs (`combo` in maps.json, combo.js), set once the map exists
+    let cv = null; // Pools and Solar's Show switch with a Lots tab (`combo` in maps.json, combo.js), set once the map exists
     let picked = new Set(linkComps.length ? linkComps : comps.keys()); // components ticked in that list
     const boundsOf = (features) => features.flatMap((f) => allCoords(f.geometry.coordinates))
       .reduce(([[w, s], [e, n]], [x, y]) => [[Math.min(w, x), Math.min(s, y)], [Math.max(e, x), Math.max(n, y)]], [[180, 90], [-180, -90]]);
@@ -731,7 +731,7 @@
         if (flow?.active || route?.active) return;
         if ((view === 'streets' || view === 'traffic') && sv) return sv.click(e, htmlPopup);
         if (view === 'parcels' && pv) return pv.click(e, htmlPopup);
-        if ((view === 'parcels' || view === 'streets') && cv) return cv.click(e, htmlPopup);
+        if (view === 'parcels' && cv) return cv.click(e, htmlPopup);
         const badge = badgeAt(e.point);
         if (badge) return showStack(badge.properties.stack);
         const f = hitAt(e.point);
@@ -739,7 +739,7 @@
       });
       map.on('mousemove', (e) => {
         if (flow?.active) return;
-        if (cv && (view === 'parcels' || view === 'streets')) { map.getCanvas().style.cursor = map.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: cv.layers() }).length ? 'pointer' : ''; return; }
+        if (cv && view === 'parcels') { map.getCanvas().style.cursor = map.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: cv.layers() }).length ? 'pointer' : ''; return; }
         map.getCanvas().style.cursor = view === 'traffic' ? 'crosshair' : view === 'streets' ? 'pointer' : view === 'parcels' ? (map.queryRenderedFeatures(e.point, { layers: ['pv-fill'] }).length ? 'pointer' : '') : badgeAt(e.point) || hitAt(e.point) ? 'pointer' : '';
         if (view === 'traffic') sv?.hover(e);
       });
@@ -1025,7 +1025,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
     function renderKey() {
       const toggle = cfg.components ? `<div class="mode-toggle" role="group" aria-label="Map key view">${[['layers', 'Layers'], ['components', cfg.components.label]].map(([k, label]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${esc(label)}</button>`).join('')}</div>`
         : views ? `<div class="mode-toggle" role="group" aria-label="Map view">${views.map((v) => `<button type="button" data-view="${v.key}" aria-pressed="${view === v.key}">${esc(v.label)}</button>`).join('')}</div>`
-        : cfg.combo ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ['parcels', 'Lots'], ['streets', 'Streets']].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>`
+        : cfg.combo ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ['parcels', 'Lots']].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>`
         : cfg.heatmap || cfg.streets ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ...(cfg.parcels ? [['parcels', 'Lots']] : []), ...(cfg.heatmap ? [['heat', 'Heatmap']] : []), ...(cfg.streets ? [['streets', 'Streets'], ['traffic', 'Traffic']] : [])].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>` : '';
       // Options for the current view, under the switch.
       // Streets: its own options (with its colour legend at the bottom). Heatmap: a colour legend at the bottom of the card.
