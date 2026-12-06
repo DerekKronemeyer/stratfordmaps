@@ -95,12 +95,12 @@
   // Maps with a done checkbox (`done` in maps.json, e.g. the AT Plan's "Completed") draw ticked features
   // with a coloured edge and let the Map key show all, planned or completed features.
   const done = cfg.done;
-  // Votes (`votes` in maps.json): a vote button in each place's popup. One vote per page load (a new load can vote
-  // again), and each vote takes a second to go through, shown as the button filling up.
+  // Votes (`votes` in maps.json): a vote button in each place's popup. Each place can get one vote per page load (a new
+  // load can vote again; the gallery works the same), and each vote takes a second to go through, shown as the button filling up.
   // Seasonal maps (`season` in maps.json): votes go only to places on the season's layer, and only Dec 1 to Dec 24
   // (window.SEASON, set in every page's head by build.mjs). Off-season the counts are the last season's final results.
   const season = cfg.season ? { ...window.SEASON, layer: cfg.season.layer.replace('{year}', window.SEASON.year) } : null;
-  const votes = cfg.votes ? { counts: {}, voted: null, sending: false, open: !season || season.open } : null;
+  const votes = cfg.votes ? { counts: {}, voted: new Set(), sending: false, open: !season || season.open } : null;
   const votable = (l, p) => votes && p.id && (!season || l.name === season.layer);
   if (votes) fetch(`/api/votes?map=${encodeURIComponent(cfg.votes)}`).then((r) => (r.ok ? r.json() : {})).then((c) => { votes.counts = c.counts || {}; votes.onChange?.(); }).catch(() => {});
   const voteWords = (n) => `${n} ${n === 1 ? 'vote' : 'votes'}`;
@@ -112,11 +112,11 @@
       el.innerHTML = `<div class="vote-row"><span class="vote-closed">Voting opens December 1</span>${n ? `<span class="vote-count">${voteWords(n)} in ${season.year}</span>` : ''}</div>`;
       return el;
     }
-    const mine = votes.voted === id;
-    el.innerHTML = `<div class="vote-row"><button type="button" class="vote-btn${mine ? ' done' : ''}"${votes.voted ? ' disabled' : ''}><span class="vote-fill"></span><span class="vote-text">${mine ? '♥ Voted' : votes.voted ? 'Already voted' : '♡ Vote for this one'}</span></button><span class="vote-count">${voteWords(votes.counts[id] || 0)}</span></div><p class="vote-note"${votes.voted ? '' : ' hidden'}>Thanks for voting!</p>`;
+    const mine = votes.voted.has(id);
+    el.innerHTML = `<div class="vote-row"><button type="button" class="vote-btn${mine ? ' done' : ''}"${mine ? ' disabled' : ''}><span class="vote-fill"></span><span class="vote-text">${mine ? '♥ Voted' : '♡ Vote for this one'}</span></button><span class="vote-count">${voteWords(votes.counts[id] || 0)}</span></div><p class="vote-note"${mine ? '' : ' hidden'}>Thanks for voting!</p>`;
     const btn = el.querySelector('.vote-btn'), text = el.querySelector('.vote-text'), count = el.querySelector('.vote-count'), note = el.querySelector('.vote-note');
     btn.addEventListener('click', async () => {
-      if (votes.voted || votes.sending) return;
+      if (votes.voted.has(id) || votes.sending) return;
       votes.sending = true;
       btn.classList.add('sending');
       text.textContent = 'Sending your vote…';
@@ -127,7 +127,7 @@
         ]);
         if (!res.ok) throw Object.assign(new Error('vote'), { status: res.status });
         votes.counts[id] = (await res.json()).count;
-        votes.voted = id;
+        votes.voted.add(id);
         btn.classList.replace('sending', 'done');
         btn.disabled = true;
         text.textContent = '♥ Voted';

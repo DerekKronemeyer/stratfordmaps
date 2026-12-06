@@ -1,6 +1,6 @@
 // Builds the static site into dist/ from the files in src/. No dependencies: `node build.mjs`.
 // To add a map, add it to src/maps.json, pull its data with `node fetch-umap.mjs <slug>`, then rebuild.
-import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -23,6 +23,7 @@ const icons = {
   trophy: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 4M17 6h2.5a2.5 2.5 0 0 1-2.6 4M12 14v4M8 20.5h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   // camera with a plus at the top right (submit.js removes the .plus path to reuse it as a plain camera)
   camera: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 10h2.5l1.3-2.2h6.4l1.3 2.2H17a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="10" cy="14.6" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path class="plus" d="M20 1.5v7M16.5 5h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  gallery: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="3" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   drop: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3c3.5 4.4 6 7.9 6 11a6 6 0 0 1-12 0c0-3.1 2.5-6.6 6-11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   info: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 10.5v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="currentColor"/></svg>',
   externalArrow: '<span aria-hidden="true">&#8599;</span>',
@@ -273,6 +274,7 @@ const mapPage = (m) => `${head({
     <button type="button" id="map-info" aria-label="Info" title="Info" aria-controls="info-panel" aria-expanded="false">${icons.info}<span>Info</span></button>
     ${m.leaderboard ? `<button type="button" id="map-leaders" aria-label="Leaderboard" title="Leaderboard" aria-controls="leaders-panel" aria-expanded="false">${icons.trophy}<span>Leaderboard</span></button>` : ''}
     ${m.submissions ? `<button type="button" id="map-submit" aria-label="Add a location" title="Add a location" aria-controls="submit-panel" aria-expanded="false">${icons.camera}<span>Add a location</span></button>` : ''}
+    ${m.gallery ? `<a href="/${esc(m.slug)}/gallery" aria-label="Gallery" title="Gallery">${icons.gallery}<span>Gallery</span></a>` : ''}
     ${m.flow && !(m.views || []).some((v) => v.tool === 'flow') ? `<button type="button" id="map-flow" aria-label="Trace Water" title="Trace Water" aria-pressed="false">${icons.drop}<span>Trace Water</span></button>` : ''}
   </div>
   <div id="key-panel" class="map-panel" hidden></div>
@@ -310,6 +312,49 @@ const networkPage = () => `${head({
 </div>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
 <script src="/static/network.js"></script>
+</body>
+</html>
+`;
+
+// `"gallery": true` in maps.json (maps with votes, e.g. Christmas Lights): /<slug>/gallery, every place's photo in a grid
+// to sort and vote on (drawn by /static/gallery.js from the map's data file).
+// The photo files that have a small copy in photos/<map>/thumbs/ (copied by fetch-umap.mjs): the grid uses those.
+const thumbsOf = (m) => { const dir = join('src', 'static', 'data', 'photos', m.slug, 'thumbs'); return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.jpg')) : []; };
+const galleryPage = (m) => `${head({
+  title: `${m.title} Gallery | ${site.name}`,
+  description: `Every photo on the ${m.title} map in one place. Sort by street, newest, nearest or most votes, and vote for your favourites.`,
+  path: `/${m.slug}/gallery`,
+  image: m.thumb,
+})}
+<body class="gallery-page">
+<header class="map-bar">
+  <a class="brand" href="/" title="All maps">${logo}<span class="brand-name">${esc(site.name)}</span></a>
+  <span class="sep" aria-hidden="true">/</span>
+  <h1><a href="/${esc(m.slug)}" class="gallery-back">${titleHtml(m)}</a> / Gallery</h1>
+  <nav>${facebookLink}</nav>
+</header>
+<main class="gallery">
+  <div class="gallery-bar">
+    <div class="gallery-sort" id="gallery-sort" role="group" aria-label="Sort by">
+      <button type="button" data-sort="street" aria-pressed="false">Street</button><button type="button" data-sort="newest" aria-pressed="true">Newest</button><button type="button" data-sort="nearest" aria-pressed="false">Nearest</button><button type="button" data-sort="votes" aria-pressed="false">Most votes</button>
+    </div>
+    <span id="gallery-count" class="muted"></span>
+    <a class="gallery-map" href="/${esc(m.slug)}">Back to the map</a>
+  </div>
+  <p id="gallery-status" class="gallery-status" role="status"></p>
+  <div id="gallery-grid" class="gallery-grid" aria-busy="true"></div>
+</main>
+<div id="gallery-viewer" class="gallery-viewer" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+  <div class="gv-caption"></div>
+  <div class="gv-stage"><img class="gv-pic on" alt=""><img class="gv-pic" alt=""></div>
+  <div class="gv-controls"><button type="button" class="gv-btn gv-play" aria-pressed="false" aria-label="Play slideshow" title="Play slideshow"><svg class="i-play" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg><svg class="i-stop" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg></button></div>
+  <button type="button" class="gv-btn gv-full" aria-label="Full screen" title="Full screen" hidden><svg class="i-expand" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-shrink" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button type="button" class="gv-btn gv-close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  <button type="button" class="gv-btn gv-prev" aria-label="Previous photo" title="Previous"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button type="button" class="gv-btn gv-next" aria-label="Next photo" title="Next"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</div>
+<script>window.GALLERY_CONFIG = ${JSON.stringify({ map: m.slug, data: `/static/data/${m.slug}.json`, mapUrl: `/${m.slug}`, season: m.season || null, thumbs: thumbsOf(m) })};</script>
+<script src="/static/gallery.js"></script>
 </body>
 </html>
 `;
@@ -362,10 +407,11 @@ writePage('walking/network', networkPage());
 for (const m of mapsWithPages) {
   if (!existsSync(join('src', 'static', 'data', `${m.slug}.json`))) throw new Error(`No data for ${m.slug}: run \`node fetch-umap.mjs ${m.slug}\` first.`);
   writePage(m.slug, mapPage(m));
+  if (m.gallery) writePage(`${m.slug}/gallery`, galleryPage(m));
 }
 
 // Search engines: list every real page (not redirects or the 404) and point crawlers at the list.
-const sitemapPaths = ['/', '/about', '/lookup', '/reports', ...reports.map((r) => `/reports/${r.slug}`), '/resources', ...mapsWithPages.map((m) => `/${m.slug}`)];
+const sitemapPaths = ['/', '/about', '/lookup', '/reports', ...reports.map((r) => `/reports/${r.slug}`), '/resources', ...mapsWithPages.flatMap((m) => (m.gallery ? [`/${m.slug}`, `/${m.slug}/gallery`] : [`/${m.slug}`]))];
 writeFileSync(join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${sitemapPaths.map((p) => `<url><loc>${site.url}${p}</loc></url>`).join('\n')}

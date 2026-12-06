@@ -50,6 +50,17 @@ const localPhoto = async (url) => {
       return url;
     }
   }
+  // Its thumbnail, if the uMap server has one (photos/<map>/thumbs/<file>, made by the stats app's publisher for the
+  // gallery grid). None yet is fine: the gallery uses the full photo, and the next run tries again.
+  const thumbName = own && !name.includes('/thumbs/') ? name.replace(/([^/]+)$/, 'thumbs/$1') : null;
+  const thumbFile = thumbName && join(PHOTOS, thumbName);
+  if (thumbFile && !existsSync(thumbFile)) {
+    try {
+      const res = await download(url.replace(/([^/]+)$/, 'thumbs/$1'));
+      mkdirSync(dirname(thumbFile), { recursive: true });
+      writeFileSync(thumbFile, Buffer.from(await res.arrayBuffer()));
+    } catch { /* not made yet */ }
+  }
   return `/static/data/photos/${name}`;
 };
 const localizePhotos = async (props) => {
