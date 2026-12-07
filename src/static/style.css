@@ -557,6 +557,9 @@ body.site { overflow-x: clip; }
 .gallery-sort button:hover { background: var(--surface-hover); color: var(--text); }
 .gallery-sort button[aria-pressed="true"] { background: var(--surface-hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .gallery-sort button:disabled { cursor: progress; }
+.gallery-slideshow { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font: inherit; font-size: 0.9rem; font-weight: 600; color: #15171a; background: var(--accent); border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
+.gallery-slideshow:hover { filter: brightness(1.1); }
+.gallery-slideshow:disabled { opacity: 0.5; cursor: default; filter: none; }
 .gallery-map { margin-left: auto; font-size: 0.9rem; }
 .gallery-status { min-height: 1.4em; margin: 8px 0; color: var(--muted); font-size: 0.9rem; } /* space kept so the grid never moves */
 .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }

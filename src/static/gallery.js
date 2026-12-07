@@ -151,9 +151,9 @@ ${here && sort === 'nearest' ? `    <p class="gal-away">${away(metres(here, p.at
     schedule();
   };
   const step = (d) => { if (!shots.length) return; at = (at + d + shots.length) % shots.length; show(); };
-  const openViewer = (id) => {
+  const openViewer = (id) => { // no id: the first photo in the current order
     shots = sorted().flatMap((p) => p.photos.map((src, i) => ({ p, src, i })));
-    at = shots.findIndex((s) => s.p.id === id);
+    at = id == null ? (shots.length ? 0 : -1) : shots.findIndex((s) => s.p.id === id);
     if (at < 0) return;
     lastFocus = document.activeElement;
     for (const x of pics) { x.classList.remove('on'); x.removeAttribute('src'); }
@@ -205,6 +205,14 @@ ${here && sort === 'nearest' ? `    <p class="gal-away">${away(metres(here, p.at
   viewer.querySelector('.gv-prev').addEventListener('click', () => step(-1));
   viewer.querySelector('.gv-next').addEventListener('click', () => step(1));
   play.addEventListener('click', () => setPlaying(!playing));
+  // Play Slideshow (top of the page): opens the first photo in the current order, full screen where the browser can, and plays.
+  const slideshow = document.getElementById('gallery-slideshow');
+  slideshow.addEventListener('click', () => {
+    openViewer();
+    if (viewer.hidden) return;
+    if (!full.hidden && !fsElement()) (viewer.requestFullscreen || viewer.webkitRequestFullscreen).call(viewer); // must run inside the click
+    setPlaying(true);
+  });
   // A click on the photo or the dark area closes; in full screen it only brings the buttons back.
   viewer.addEventListener('click', (e) => { if ((e.target === viewer || e.target.closest('.gv-stage')) && !viewer.classList.contains('gv-fs')) closeViewer(); });
   document.addEventListener('keydown', (e) => {
@@ -239,6 +247,7 @@ ${here && sort === 'nearest' ? `    <p class="gal-away">${away(metres(here, p.at
     ranks();
     document.getElementById('gallery-count').textContent = `${places.length} ${places.length === 1 ? 'location' : 'locations'}${season ? ` in ${season.year}` : ''}${open ? '' : ', final results'}`;
     if (!places.length) { grid.innerHTML = '<p class="muted">No locations yet.</p>'; return; }
+    slideshow.disabled = !places.some((p) => p.photos.length);
     render();
   }).catch(() => { grid.innerHTML = '<p class="muted">The gallery didn’t load. Try again in a moment.</p>'; });
 })();

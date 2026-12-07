@@ -339,6 +339,7 @@ const galleryPage = (m) => `${head({
       <button type="button" data-sort="street" aria-pressed="false">Street</button><button type="button" data-sort="newest" aria-pressed="true">Newest</button><button type="button" data-sort="nearest" aria-pressed="false">Nearest</button><button type="button" data-sort="votes" aria-pressed="false">Most votes</button>
     </div>
     <span id="gallery-count" class="muted"></span>
+    <button type="button" id="gallery-slideshow" class="gallery-slideshow" disabled><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Play Slideshow</button>
     <a class="gallery-map" href="/${esc(m.slug)}">Back to the map</a>
   </div>
   <p id="gallery-status" class="gallery-status" role="status"></p>
