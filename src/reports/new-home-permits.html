@@ -3,10 +3,11 @@
 <p class="muted small"><a href="/reports">Reports</a></p>
 <h1>{{title}}</h1>
 <p class="muted small">{{published}}</p>
-<p>This chart shows how many building permits the Town of Stratford issued for new homes each year, by the type of home.</p>
+<p>This chart shows how many building permits the Town of Stratford issued for new homes each year, by the type of home. Switch to Homes to see how many new homes those permits are for.</p>
+<p id="permits-summary"></p>
 </div>
 
-<div class="view-toggle"><button type="button" id="view-toggle" aria-pressed="false">See the numbers as a table</button>
+<div class="view-toggle"><div class="count-switch" role="group" aria-label="Count"><button type="button" data-count="permits" aria-pressed="true">Permits</button><button type="button" data-count="homes" aria-pressed="false">Homes</button></div><button type="button" id="view-toggle" aria-pressed="false">See the numbers as a table</button>
 <p class="muted small sankey-hint" id="chart-hint">Hover over or tap a bar to see the numbers for that year.</p></div>
 <div id="charts">
 <div class="permits-chart" id="chart-permits"><ul class="chart-legend"></ul><svg role="img" aria-label="Bar chart of new home permits in Stratford by year and type of home, 2004 to 2025. The same numbers are available as a table with the button above."></svg></div>
@@ -16,14 +17,16 @@
 
 <div class="prose">
 <h2>What this counts</h2>
-<p>Each permit is counted from the Town&rsquo;s permit reports, using the type of home the Town listed it as. A single detached permit that includes a secondary suite counts as single detached. Cottages, which the Town lists as their own type, are shown separately.</p>
-<p>This counts permits, not homes. One permit for a row of townhouses or an apartment building can cover many homes, and a permit isn&rsquo;t a finished home. To see where each permit is, have a look at the <a href="/building-permits">Building Permits map</a>.</p>
-<p>Each year&rsquo;s count was checked against the totals the Town prints in its yearly summary, and they match. The only differences are renovations and other work on existing buildings that the Town includes in some totals, and one permit the Town listed in 2022 but left out of that year&rsquo;s total. A few permits are listed twice or with a typo in the permit number, and each one is counted once. Every permit counted is in <a href="/static/reports/new-home-permits.csv" download>this spreadsheet</a>, with the Town report it&rsquo;s from.</p>
+<p>Each permit is counted from the Town&rsquo;s permit reports, using the type of home the Town listed it as. A single detached permit that includes a secondary suite counts as single detached, and in the Homes view the suite also counts as a home of its own, shown as Secondary suites. A permit for a suite added to an existing home counts as one Secondary suites permit and one home. Cottages, which the Town lists as their own type, are shown separately.</p>
+<p>One permit for a row of townhouses or an apartment building can cover many homes, so the Homes view counts the homes each permit is for. A single detached home or cottage counts as one home, and a semi or duplex as two. For rows and apartments, the number comes from the civic addresses listed on the permit or the number of units the Town gives, and otherwise from my <a href="/housing-density">Housing Density map</a>, which counts the homes in each residential building in town today. One 2004 permit is for Andrews of Stratford, a care home the Town listed as an apartment building, so it counts as a permit but not in the homes. The 60 unit building at 9 Irving Avenue, with businesses on the ground floor and apartments above, is listed by the Town as a commercial building, so it&rsquo;s counted here as an apartment permit, in 2024, the year of its full permit.</p>
+<p>A permit isn&rsquo;t a finished home, though. To see where each permit is, have a look at the <a href="/building-permits">Building Permits map</a>.</p>
+<p>Each year&rsquo;s count was checked against the totals the Town prints in its yearly summary, and they match. The only differences are renovations and other work on existing buildings that the Town includes in some totals, one permit the Town listed in 2022 but left out of that year&rsquo;s total, the two 2025 permits for secondary suites added to existing homes, which the Town lists as renovations, the mixed use building at 9 Irving Avenue, which the Town lists as commercial, and a few homes that were issued a second permit later on, which are counted once, in the year of the later permit. A building that was torn down and replaced counts each time it was built. A few permits are listed twice or with a typo in the permit number, and each one is counted once. Every permit is in <a href="/static/reports/new-home-permits.csv" download>this spreadsheet</a>, with its number of homes, where that number comes from, and the Town report it&rsquo;s from.</p>
 <p>2026 isn&rsquo;t included because the Town hasn&rsquo;t posted its 2026 summary yet.</p>
 
 <h2>Sources</h2>
 <ul class="sources">
 <li><a href="https://townofstratford.ca/business-development/building-permits-development-applications/permits-reports/" target="_blank" rel="noopener">Town of Stratford building permit reports, including the yearly summaries for 2004 to 2025</a></li>
+<li><a href="/housing-density">My Housing Density map</a>, for the number of homes in each row and apartment building the permits don&rsquo;t list</li>
 </ul>
 <p>Spotted something that looks off? <a href="{{facebook}}">Message me on Facebook</a>.</p>
 </div>

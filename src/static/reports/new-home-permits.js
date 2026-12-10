@@ -1,19 +1,35 @@
-// New Home Permits report: stacked bar chart of permits 2004 to 2025, with a table view.
+// New Home Permits report: stacked bar chart of permits or homes 2004 to 2025 (the Permits | Homes switch), with a table view.
 // Counted from the hub's building permits (the same as the Building Permits map), which match the Town's yearly summaries;
 // numbers and the spreadsheet are written by jobs/new_home_permits/build.py.
 (() => {
-  const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b']; // validated dark categorical slots 1 to 5, fixed order
-  const NAMES = ['Single detached', 'Semis and duplexes', 'Row and townhouses', 'Apartments', 'Cottages'];
+  // Validated dark categorical slots 1 to 5, fixed order, then slot 7 (violet) for Secondary suites: slot 6 (green) failed the
+  // normal-vision check against the rows (aqua) it sits on when a year has no cottages; violet passes against all it can touch.
+  // Secondary suites: in Homes, every suite; in Permits, only the permits for a suite added to an existing home.
+  const COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#9887ef'];
+  const NAMES = ['Single detached', 'Semis and duplexes', 'Row and townhouses', 'Apartments', 'Cottages', 'Secondary suites'];
+  let count = 'permits'; // the Permits | Homes switch
   const span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const CHARTS = {
     permits: {
       years: span(2004, 2025), unit: 'permits',
       data: [
-        [64, 49, 55, 91, 73, 61, 70, 61, 76, 40, 39, 27, 44, 61, 71, 30, 41, 55, 54, 29, 28, 28],
-        [7, 5, 1, 11, 3, 1, 8, 8, 8, 2, 0, 2, 1, 0, 2, 3, 2, 9, 10, 9, 7, 3],
-        [2, 1, 0, 0, 1, 6, 8, 2, 1, 0, 1, 1, 7, 7, 7, 11, 3, 5, 14, 9, 8, 5],
-        [1, 1, 1, 1, 2, 4, 2, 6, 5, 2, 2, 1, 0, 3, 3, 3, 1, 1, 0, 0, 0, 0],
+        [62, 49, 55, 89, 73, 61, 69, 60, 75, 40, 39, 27, 43, 61, 70, 30, 41, 54, 54, 29, 28, 28],
+        [7, 5, 1, 11, 3, 1, 8, 8, 8, 2, 0, 2, 1, 0, 2, 3, 2, 9, 10, 9, 7, 2],
+        [2, 1, 0, 0, 1, 6, 8, 1, 1, 0, 1, 1, 7, 7, 7, 11, 3, 5, 14, 9, 8, 5],
+        [1, 1, 1, 1, 2, 4, 2, 6, 5, 2, 2, 1, 0, 3, 3, 3, 1, 1, 0, 0, 1, 0],
         [1, 0, 0, 0, 2, 2, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
+      ],
+    },
+    homes: {
+      years: span(2004, 2025), unit: 'homes',
+      data: [
+        [62, 49, 55, 89, 73, 61, 69, 60, 75, 40, 39, 27, 43, 61, 70, 30, 41, 54, 54, 29, 28, 28],
+        [14, 10, 2, 22, 6, 2, 16, 16, 16, 4, 0, 4, 2, 0, 4, 6, 4, 18, 20, 18, 14, 5],
+        [7, 4, 0, 0, 4, 26, 41, 3, 3, 0, 3, 4, 27, 32, 29, 54, 15, 17, 51, 36, 41, 25],
+        [0, 18, 18, 50, 30, 66, 38, 108, 78, 24, 24, 12, 0, 36, 121, 91, 12, 12, 0, 0, 60, 0],
+        [1, 0, 0, 0, 2, 2, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0, 0, 4],
       ],
     },
   };
@@ -27,11 +43,11 @@
   };
   document.addEventListener('click', () => { tip.hidden = true; });
   addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
-  document.querySelectorAll('.chart-legend').forEach((ul) => { ul.innerHTML = NAMES.map((n, k) => `<li><span class="swatch" style="background:${COLORS[k]}"></span>${n}</li>`).join(''); });
+  const legend = () => document.querySelectorAll('.chart-legend').forEach((ul) => { ul.innerHTML = CHARTS[count].data.map((_, k) => `<li><span class="swatch" style="background:${COLORS[k]}"></span>${NAMES[k]}</li>`).join(''); });
 
   // Drawn at the box's real width so text stays readable on phones.
-  function draw(key) {
-    const c = CHARTS[key], box = document.getElementById(`chart-${key}`), svg = box.querySelector('svg');
+  function draw() {
+    const c = CHARTS[count], box = document.getElementById('chart-permits'), svg = box.querySelector('svg');
     const W = Math.max(300, box.clientWidth), H = W < 600 ? 300 : 380, narrow = W / c.years.length < 34;
     const pad = { l: 34, r: 12, t: 22, b: narrow ? 46 : 32 };
     const max = Math.ceil(Math.max(...c.years.map((_, i) => total(c, i))) / 20) * 20;
@@ -57,24 +73,38 @@
       // Narrow screens: year labels turned on their side so all of them fit.
       const lx = x + bw / 2, ly = H - pad.b + 14;
       el('text', narrow ? { x: lx + 4, y: ly - 4, 'text-anchor': 'end', class: 'axis', transform: `rotate(-60 ${lx + 4} ${ly - 4})` } : { x: lx, y: ly, 'text-anchor': 'middle', class: 'axis' }, g).textContent = narrow ? `'${String(yr).slice(2)}` : yr;
-      const html = `<b>${yr}</b><br>${NAMES.map((n, k) => `${n}: ${c.data[k][i]}`).join('<br>')}<br><b>Total: ${acc} ${c.unit}</b>`;
+      const html = `<b>${yr}</b><br>${c.data.map((s, k) => `${NAMES[k]}: ${s[i]}`).join('<br>')}<br><b>Total: ${acc} ${c.unit}</b>`;
       const hit = el('rect', { x: pad.l + cw * i, y: pad.t, width: cw, height: ch, fill: 'transparent' }, g); // hit target: the whole column
       hit.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') showTip(ev, html); });
       hit.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') tip.hidden = true; });
       hit.addEventListener('click', (ev) => { ev.stopPropagation(); showTip(ev, html); });
     });
   }
-  const drawAll = () => Object.keys(CHARTS).forEach(draw);
-  drawAll();
-  addEventListener('resize', drawAll);
+  legend(); draw();
+  addEventListener('resize', draw);
 
   // Table view
-  const table = (key, caption) => {
-    const c = CHARTS[key];
-    return `<table><caption>${caption}</caption><thead><tr><th>Year</th>${NAMES.map((n) => `<th class="num">${n}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${
-      c.years.map((yr, i) => `<tr><td>${yr}</td>${c.data.map((s) => `<td class="num">${s[i]}</td>`).join('')}<td class="num"><strong>${total(c, i)}</strong></td></tr>`).join('')}</tbody></table>`;
+  const table = () => {
+    const c = CHARTS[count], caption = count === 'homes' ? 'New homes permitted by year' : 'New home permits by year';
+    return `<div class="table-scroll"><table><caption>${caption}</caption><thead><tr><th>Year</th>${c.data.map((_, k) => `<th class="num">${NAMES[k]}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${
+      c.years.map((yr, i) => `<tr><td>${yr}</td>${c.data.map((s) => `<td class="num">${s[i]}</td>`).join('')}<td class="num"><strong>${total(c, i)}</strong></td></tr>`).join('')}</tbody></table></div>`;
   };
-  document.getElementById('permits-table').innerHTML = table('permits', 'New home permits by year');
+  // One line above the chart: every permit and every home, all years.
+  const sum = (c) => c.data.flat().reduce((a, b) => a + b, 0), n = (x) => x.toLocaleString('en-CA');
+  document.getElementById('permits-summary').textContent = `From ${CHARTS.permits.years[0]} to ${CHARTS.permits.years.at(-1)}, the Town issued ${n(sum(CHARTS.permits))} permits for ${n(sum(CHARTS.homes))} new homes.`;
+  const fillTable = () => { document.getElementById('permits-table').innerHTML = table(); };
+  fillTable();
+
+  // Permits | Homes: the chart and the table switch together; the switch and the buttons around it stay put.
+  const svg = document.querySelector('#chart-permits svg'), label = svg.getAttribute('aria-label');
+  document.querySelectorAll('[data-count]').forEach((b) => b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    count = b.dataset.count; tip.hidden = true;
+    document.querySelectorAll('[data-count]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    svg.setAttribute('aria-label', count === 'homes' ? label.replace('new home permits', 'new homes permitted') : label);
+    legend(); fillTable();
+    if (!charts.hidden) draw();
+  }));
 
   // The button swaps the charts for the tables and back; everything it hides sits below it.
   const btn = document.getElementById('view-toggle'), numbers = document.getElementById('permits-numbers'), hint = document.getElementById('chart-hint'), charts = document.getElementById('charts');
@@ -84,6 +114,6 @@
     btn.setAttribute('aria-pressed', String(showTable));
     btn.textContent = showTable ? 'See the chart' : 'See the numbers as a table';
     numbers.hidden = !showTable; charts.hidden = showTable; hint.hidden = showTable; tip.hidden = true;
-    if (!showTable) drawAll();
+    if (!showTable) draw();
   });
 })();

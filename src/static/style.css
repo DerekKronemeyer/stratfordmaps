@@ -459,6 +459,10 @@ body.site { overflow-x: clip; }
 .view-toggle { text-align: center; margin: 16px 0 4px; }
 .view-toggle button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 16px; cursor: pointer; }
 .view-toggle button:hover { background: var(--surface-hover); }
+.view-toggle .count-switch { display: inline-flex; vertical-align: middle; margin: 0 8px 8px; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.view-toggle .count-switch button { border: 0; border-radius: 0; padding: 6px 16px; color: var(--muted); }
+.view-toggle .count-switch button + button { border-left: 1px solid var(--border); }
+.view-toggle .count-switch button[aria-pressed="true"] { background: var(--surface-hover); color: var(--text); }
 .sankey-wrap[hidden], .numbers[hidden] { display: none; }
 .numbers { max-width: 1040px; margin: 16px auto 8px; }
 .numbers-tables { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
@@ -469,6 +473,9 @@ body.site { overflow-x: clip; }
 .numbers .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .numbers tr.grp th, .numbers tr.grp td, .numbers tr.tot th, .numbers tr.tot td { font-weight: 700; }
 .numbers tr.sub td:first-child { padding-left: 20px; }
+/* A wide table (New Home Permits) scrolls on its own on phones instead of pushing the page sideways; its headings wrap. */
+.numbers .table-scroll { overflow-x: auto; min-width: 0; }
+#permits-table thead th { white-space: normal; vertical-align: bottom; }
 .tax-calc { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
 .tax-calc label { font-weight: 700; }
 .tax-calc input { font: inherit; font-size: 1.1rem; width: 9em; padding: 6px 10px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
