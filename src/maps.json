@@ -241,9 +241,10 @@
    "category": "town-info",
    "description": "Find out who represents you, from your councillor to your MLA and MP.",
    "source": "umap",
+   "exclusive": [["Ward 1- Kelly's Cove", "Ward 2 - Stewart Cove", "Ward 3 - Tea Hill"], ["Mayor"]],
    "umap": "wards_13",
    "views": [
-    { "key": "municipal", "label": "Municipal", "fit": true, "layers": ["Ward 1- Kelly's Cove", "Ward 2 - Stewart Cove", "Ward 3 - Tea Hill", "Town Boundary"] },
+    { "key": "municipal", "label": "Municipal", "fit": true, "layers": ["Ward 1- Kelly's Cove", "Ward 2 - Stewart Cove", "Ward 3 - Tea Hill", "Mayor"] },
     { "key": "provincial", "label": "Provincial", "fit": true, "layers": ["Mermaid-Stratford", "Stratford-Keppoch"] },
     { "key": "federal", "label": "Federal", "fit": true, "layers": ["Cardigan (federal riding)"] }
    ],

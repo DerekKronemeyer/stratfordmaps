@@ -258,6 +258,12 @@
       const first = data.layers.filter(inPick).reverse().find((l) => l.show) || data.layers.filter(inPick).pop();
       for (const l of data.layers) if (inPick(l)) l.show = l === first;
     }
+    // `exclusive` in maps.json (Electoral Boundaries: Mayor | wards): groups of layer names that switch each other off,
+    // with a line between them in the Map key. Only the first group with a layer on stays on when the map or a tab opens.
+    const exGroups = (cfg.exclusive || []).map((g) => new Set(g));
+    const exOf = (l) => exGroups.findIndex((g) => g.has(l.name));
+    const exActive = () => { const on = data.layers.filter((l) => l.show && exOf(l) >= 0).map(exOf); return on.length ? Math.min(...on) : 0; };
+    const settleExclusive = () => { const g = exActive(); for (const l of data.layers) if (exOf(l) >= 0 && exOf(l) !== g) l.show = false; };
     // One-layer maps (oneLayer in maps.json) show a single layer at a time: the first one switched on.
     if (cfg.oneLayer) {
       const first = data.layers.find((l) => l.show) || data.layers[0];
@@ -296,7 +302,7 @@
     const viewDef = () => views?.find((v) => v.key === view);
     const listed = (l) => !views || viewDef().layers === 'all' || viewDef().layers.includes(l.name);
     const inView = (l) => !views || listed(l) || (viewDef().locked || []).includes(l.name);
-    const enterView = () => { if (views) data.layers.forEach((l, i) => { l.show = viewDef().layers === 'all' ? defaultShow[i] : inView(l); }); };
+    const enterView = () => { if (views) data.layers.forEach((l, i) => { l.show = viewDef().layers === 'all' ? defaultShow[i] : inView(l); }); settleExclusive(); };
     enterView();
     let flow = null; // Trace Water (flow.js), set once the map loads
     let route = null; // Navigation (route.js), set once the map loads
@@ -967,13 +973,14 @@
     const layerLabel = (l) => l.name.replace(/\s*\(\d[\d,]*\)\s*$/, '');
     const layerCount = (l) => (l.kind === 'line' || l.features.length < 2 ? '' : l.features.filter((f) => showOk(f.properties)).length.toLocaleString('en-CA'));
     // A tick-all box above the list on maps with more than one layer to tick.
-    // On those maps the box is the section heading ("LAYERS"); one-layer maps keep a plain heading.
-    const layersHead = !cfg.oneLayer && data.layers.length > 1 ? '<label class="all-row key-head"><input type="checkbox" data-layers-all aria-label="Select all layers"><span>Layers</span></label>' : '<legend>Layers</legend>';
+    // On those maps the box is the section heading ("LAYERS"); one-layer maps and `exclusive` maps keep a plain heading.
+    const layersHead = !cfg.oneLayer && !exGroups.length && data.layers.length > 1 ? '<label class="all-row key-head"><input type="checkbox" data-layers-all aria-label="Select all layers"><span>Layers</span></label>' : '<legend>Layers</legend>';
     const dateText = () => (datePreset === 'custom' ? (dateFrom ? `${dayLabel(dateFrom)} to ${dayLabel(dateTo)}` : 'Custom range') : datePreset === 'all' ? 'All' : PRESETS.find(([k]) => k === datePreset)[1]);
     const dateMenu = () => `<div class="date-menu">${PRESETS.map(([k, label]) => `<label><input type="radio" name="date-preset" value="${k}"${k === datePreset ? ' checked' : ''}><span>${label}</span></label>`).join('')}${datePreset === 'custom' ? `<div class="date-custom"><label>From <input type="date" data-date-input="from" min="${firstDay()}" max="${lastDay()}" value="${dateFrom || ''}"></label><label>To <input type="date" data-date-input="to" min="${firstDay()}" max="${lastDay()}" value="${dateTo || ''}"></label></div>` : ''}</div>`;
     const dateRow = () => (dates ? `<div class="seg-row"><span>${esc(dates.label || 'Date range')}</span><div class="seg"><button type="button" class="date-btn" data-date-btn aria-expanded="${dateMenuOpen}" aria-pressed="${datePreset !== 'all'}">${esc(dateText())} <span class="caret" aria-hidden="true">▾</span></button></div></div>${dateMenuOpen ? dateMenu() : ''}` : '');
     const openGroups = new Set(); // groups opened with ▾ (closed when the map loads)
-    const layerRow = (l, i) => `${inPick(l) && !inPick(data.layers[i + 1] || {}) ? '<hr class="key-sep">' : ''}<label><input ${inPick(l) ? 'type="radio" name="pick-one"' : layerInput} data-i="${i}"${l.show ? ' checked' : ''}>${swatch(l)}<span>${esc(layerLabel(l))}</span><span class="layer-count" data-count="${i}">${layerCount(l)}</span></label>`;
+    const exBreak = (l, i) => { const above = data.layers.slice(i + 1).find(listed); return exOf(l) >= 0 && above && exOf(above) >= 0 && exOf(above) !== exOf(l); };
+    const layerRow = (l, i) => `${(inPick(l) && !inPick(data.layers[i + 1] || {})) || exBreak(l, i) ? '<hr class="key-sep">' : ''}<label><input ${inPick(l) ? 'type="radio" name="pick-one"' : layerInput} data-i="${i}"${l.show ? ' checked' : ''}>${swatch(l)}<span>${esc(layerLabel(l))}</span><span class="layer-count" data-count="${i}">${layerCount(l)}</span></label>`;
     // Layers sharing a `group` (Building Permits: New homes) sit under one row that ticks them all, with ▾ to open the list.
     const groupCount = (g) => data.layers.filter((l) => l.group === g).reduce((n, l) => n + (Number(layerCount(l).replace(/\D/g, '')) || 0), 0).toLocaleString('en-CA');
     const groupRow = (g, rows) => {
@@ -1057,7 +1064,11 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       const t = e.target;
       if (t.dataset.i && inPick(data.layers[+t.dataset.i])) data.layers.forEach((l, i) => { if (inPick(l)) setLayer(l, i === +t.dataset.i); });
       else if (t.dataset.i && cfg.oneLayer) data.layers.forEach((l, i) => setLayer(l, i === +t.dataset.i));
-      else if (t.dataset.i) { setLayer(data.layers[+t.dataset.i], t.checked); syncAll(); }
+      else if (t.dataset.i) {
+        const l = data.layers[+t.dataset.i];
+        if (t.checked && exOf(l) >= 0) data.layers.forEach((o, i) => { if (exOf(o) >= 0 && exOf(o) !== exOf(l)) { o.show = false; const box = keyPanel.querySelector(`[data-i="${i}"]`); if (box) box.checked = false; } });
+        setLayer(l, t.checked); syncAll();
+      }
       if (t.name === 'date-preset') {
         datePreset = t.value;
         const today = new Date(), back = (days) => isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - days));

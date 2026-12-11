@@ -2,12 +2,11 @@
   "_note": "Kept by hand. People and phone numbers change: check each one against its source and update 'checked' whenever you do. The address data itself comes from `node fetch-lookup.mjs`.",
   "checked": "2026-11-18",
   "wards": {
-    "Kellys Cove": { "number": 1, "name": "Kelly's Cove", "councillors": ["Gordie Cox", "Ron Dowling"] },
-    "Stewarts Cove": { "number": 2, "name": "Stewart Cove", "councillors": ["Jill Chandler", "Jeff MacDonald"] },
-    "Tea Hill": { "number": 3, "name": "Tea Hill", "councillors": ["Steve Gallant (Deputy Mayor)", "Seat vacant (Jody Jackson resigned)"] }
+    "Kellys Cove": { "number": 1, "name": "Kelly's Cove", "councillors": ["Dylan Cooper", "Gordie Cox"] },
+    "Stewarts Cove": { "number": 2, "name": "Stewart Cove", "councillors": ["Jeff McEntee", "Patrick Ross"] },
+    "Tea Hill": { "number": 3, "name": "Tea Hill", "councillors": ["Steve Gallant (Deputy Mayor)", "Ron Dowling"] }
   },
   "mayor": "Steve Ogden",
-  "_nextCouncil": "Elected 2026-11-02, not sworn in yet. Swap into 'wards' when they take office: Ward 1 Gordie Cox, Dylan Cooper; Ward 2 Jeff McEntee, Patrick Ross (acclaimed); Ward 3 Steve Gallant, Ron Dowling; Mayor Steve Ogden (acclaimed). Source: https://results.electionspei.ca/stratford/index.html",
   "councilContact": { "label": "Mayor and Council (Town of Stratford)", "url": "https://townofstratford.ca/government-services/contact-town-of-stratford/mayor-council/" },
   "districts": {
     "Stratford - Keppoch": { "name": "Stratford-Keppoch", "mla": "Jill Burridge", "party": "Progressive Conservative" },
