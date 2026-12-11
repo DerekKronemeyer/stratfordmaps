@@ -258,8 +258,8 @@
       const first = data.layers.filter(inPick).reverse().find((l) => l.show) || data.layers.filter(inPick).pop();
       for (const l of data.layers) if (inPick(l)) l.show = l === first;
     }
-    // `exclusive` in maps.json (Electoral Boundaries: Mayor | wards): groups of layer names that switch each other off,
-    // with a line between them in the Map key. Only the first group with a layer on stays on when the map or a tab opens.
+    // `exclusive` in maps.json (Electoral Boundaries: Mayor | Council): groups of layer names that switch each other off.
+    // Only the first group with a layer on stays on when the map or a tab opens.
     const exGroups = (cfg.exclusive || []).map((g) => new Set(g));
     const exOf = (l) => exGroups.findIndex((g) => g.has(l.name));
     const exActive = () => { const on = data.layers.filter((l) => l.show && exOf(l) >= 0).map(exOf); return on.length ? Math.min(...on) : 0; };
@@ -962,6 +962,9 @@
       const icon = l.pins ? emojiOf(l.iconUrl) : '';
       if (icon) return `<span class="sw sw-icon">${esc(icon)}</span>`;
       const cls = { area: 'sw-area', line: 'sw-line', point: 'sw-dot' }[l.kind];
+      // Area layers whose features carry their own colours (Electoral Boundaries' Council: one per ward) show them as stripes.
+      const own = l.kind === 'area' ? [...new Set(l.features.map((f) => f.properties._fillColor || f.properties._color).filter(Boolean))] : [];
+      if (own.length > 1) return `<span class="sw ${cls} sw-multi" style="--stripes:linear-gradient(90deg, ${own.map((c, i) => `${esc(c)} ${(i * 100 / own.length).toFixed(1)}% ${((i + 1) * 100 / own.length).toFixed(1)}%`).join(', ')})"></span>`;
       return `<span class="sw ${cls}" style="--c:${esc(l.kind === 'area' ? l.fillColor || l.color : l.color)}"></span>`;
     };
     const keyPanel = document.getElementById('key-panel');
@@ -979,8 +982,7 @@
     const dateMenu = () => `<div class="date-menu">${PRESETS.map(([k, label]) => `<label><input type="radio" name="date-preset" value="${k}"${k === datePreset ? ' checked' : ''}><span>${label}</span></label>`).join('')}${datePreset === 'custom' ? `<div class="date-custom"><label>From <input type="date" data-date-input="from" min="${firstDay()}" max="${lastDay()}" value="${dateFrom || ''}"></label><label>To <input type="date" data-date-input="to" min="${firstDay()}" max="${lastDay()}" value="${dateTo || ''}"></label></div>` : ''}</div>`;
     const dateRow = () => (dates ? `<div class="seg-row"><span>${esc(dates.label || 'Date range')}</span><div class="seg"><button type="button" class="date-btn" data-date-btn aria-expanded="${dateMenuOpen}" aria-pressed="${datePreset !== 'all'}">${esc(dateText())} <span class="caret" aria-hidden="true">▾</span></button></div></div>${dateMenuOpen ? dateMenu() : ''}` : '');
     const openGroups = new Set(); // groups opened with ▾ (closed when the map loads)
-    const exBreak = (l, i) => { const above = data.layers.slice(i + 1).find(listed); return exOf(l) >= 0 && above && exOf(above) >= 0 && exOf(above) !== exOf(l); };
-    const layerRow = (l, i) => `${(inPick(l) && !inPick(data.layers[i + 1] || {})) || exBreak(l, i) ? '<hr class="key-sep">' : ''}<label><input ${inPick(l) ? 'type="radio" name="pick-one"' : layerInput} data-i="${i}"${l.show ? ' checked' : ''}>${swatch(l)}<span>${esc(layerLabel(l))}</span><span class="layer-count" data-count="${i}">${layerCount(l)}</span></label>`;
+    const layerRow = (l, i) => `${inPick(l) && !inPick(data.layers[i + 1] || {}) ? '<hr class="key-sep">' : ''}<label><input ${inPick(l) ? 'type="radio" name="pick-one"' : layerInput} data-i="${i}"${l.show ? ' checked' : ''}>${swatch(l)}<span>${esc(layerLabel(l))}</span><span class="layer-count" data-count="${i}">${layerCount(l)}</span></label>`;
     // Layers sharing a `group` (Building Permits: New homes) sit under one row that ticks them all, with ▾ to open the list.
     const groupCount = (g) => data.layers.filter((l) => l.group === g).reduce((n, l) => n + (Number(layerCount(l).replace(/\D/g, '')) || 0), 0).toLocaleString('en-CA');
     const groupRow = (g, rows) => {

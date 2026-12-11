@@ -178,6 +178,7 @@ body.site { overflow-x: clip; }
 .sw-line { width: 22px; height: 5px; border-radius: 3px; }
 .sw-dot { width: 12px; height: 12px; margin: 0 5px; border-radius: 50%; border: 2px solid #fff; }
 .sw-area { width: 18px; height: 14px; margin: 0 2px; border-radius: 3px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 45%, transparent); }
+.sw-multi { border-color: transparent; background: linear-gradient(rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.25)) padding-box, var(--stripes) border-box; }
 /* Map key groups (layers sharing a `group`): one row ticks them all, ▾ opens the list underneath */
 .map-panel .group-row { display: flex; align-items: center; }
 .map-panel .group-row label { flex: 1; min-width: 0; }
