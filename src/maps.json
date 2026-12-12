@@ -274,6 +274,21 @@
    "search": true,
    "searchPlaceholder": "Search addresses, permit numbers…",
    "spread": true
+  },
+  {
+   "slug": "parcels",
+   "title": "Parcels",
+   "category": "town-info",
+   "description": "Every property in town with its parcel ID, address, size and frontage, plus access types and empty lots.",
+   "source": "hub",
+   "thumb": "/static/thumbs/parcels.jpg",
+   "parcelMap": { "url": "/static/data/housing-density-parcels.json" },
+   "views": [
+    { "key": "base", "label": "Base", "layers": [], "tool": "parcels" },
+    { "key": "access", "label": "Access", "layers": [], "tool": "parcels" },
+    { "key": "area", "label": "Area", "layers": [], "tool": "parcels" },
+    { "key": "frontage", "label": "Frontage", "layers": [], "tool": "parcels" }
+   ]
   }
  ]
 }

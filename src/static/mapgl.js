@@ -80,6 +80,13 @@
     },
     paint: { 'text-opacity': 0.75, ...NAME_PAINT(picked), 'text-halo-width': 1.4, 'text-halo-blur': 0.4 },
   });
+  // Civic numbers (civic-labels.json, on the buildings), zoomed in, over the aerials only like the street names. Every number
+  // shows: one missing would be confusing.
+  const civicNumbers = (picked) => ({
+    id: 'civic-numbers', type: 'symbol', source: 'civic-numbers', minzoom: 16.5,
+    layout: { visibility: namesShown(picked) ? 'visible' : 'none', 'text-field': ['get', 't'], 'text-font': ['label'], 'text-size': ['interpolate', ['linear'], ['zoom'], 16.5, 10.5, 19, 14], 'text-allow-overlap': true, 'text-ignore-placement': true },
+    paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0, 0, 0, 0.8)', 'text-halo-width': 1.3, 'text-opacity': 0.9 },
+  });
 
   // ---------- Geometry helpers ----------
 
@@ -309,6 +316,7 @@
     const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
     let pv = null; // Lots view (`parcels` in maps.json, parcels.js)
+    let pm = null; // Parcels map tabs (`parcelMap` in maps.json, parcelmap.js), set once the map loads
     let cv = null; // Pools and Solar's Show switch with a Lots tab (`combo` in maps.json, combo.js), set once the map exists
     let picked = new Set(linkComps.length ? linkComps : comps.keys()); // components ticked in that list
     const boundsOf = (features) => features.flatMap((f) => allCoords(f.geometry.coordinates))
@@ -359,6 +367,7 @@
         sources: {
           ...Object.fromEntries(Object.entries(bases).map(([k, b]) => [`base-${k}`, b.vector ? { type: 'vector', url: b.vector, attribution: b.attribution } : { type: 'raster', tiles: b.tiles, tileSize: 256, minzoom: b.minzoom || 0, maxzoom: b.maxzoom, ...(b.bounds ? { bounds: b.bounds } : {}), attribution: b.attribution }])),
           ...(cfg.streetLabels ? { 'street-names': { type: 'geojson', data: new URL(cfg.streetLabels, location.href).href } } : {}),
+          ...(cfg.civicLabels ? { 'civic-numbers': { type: 'geojson', data: new URL(cfg.civicLabels, location.href).href } } : {}),
         },
         // Map layers are added on top later, so the names sit over the photos and under the map's own lines and pins.
         layers: [
@@ -367,6 +376,7 @@
             ? bases[k].layers.map((l) => ({ ...l, id: `base-${k}-${l.id}`, ...(l.type === 'background' ? {} : { source: `base-${k}` }), layout: { ...(l.layout || {}), visibility: baseShown(k, startBase) ? 'visible' : 'none' } }))
             : [{ id: `base-${k}`, type: 'raster', source: `base-${k}`, layout: { visibility: baseShown(k, startBase) ? 'visible' : 'none' }, ...(bases[k].paint ? { paint: bases[k].paint } : {}) }])),
           ...(cfg.streetLabels ? [streetNames(startBase)] : []),
+          ...(cfg.civicLabels ? [civicNumbers(startBase)] : []),
         ],
       },
     });
@@ -394,6 +404,7 @@
             map.setLayoutProperty('street-names', 'visibility', namesShown(pick.dataset.base) ? 'visible' : 'none');
             for (const [prop, v] of Object.entries(NAME_PAINT(pick.dataset.base))) map.setPaintProperty('street-names', prop, v);
           }
+          if (map.getLayer('civic-numbers')) map.setLayoutProperty('civic-numbers', 'visibility', namesShown(pick.dataset.base) ? 'visible' : 'none');
           for (const b of menu.querySelectorAll('[data-base]')) b.setAttribute('aria-checked', String(b === pick));
           open(false);
         });
@@ -407,9 +418,9 @@
     // Once the map's layers are drawn, lift the street names above its lines and areas (the Streets map's own lines
     // run right along them) but keep them under its dots, like Google.
     map.once('idle', () => {
-      if (!map.getLayer('street-names')) return;
-      const dots = map.getStyle().layers.find((l) => (l.type === 'circle' || l.type === 'symbol') && l.id !== 'street-names');
-      map.moveLayer('street-names', dots?.id);
+      const names = ['street-names', 'civic-numbers'].filter((id) => map.getLayer(id));
+      const dots = map.getStyle().layers.find((l) => (l.type === 'circle' || l.type === 'symbol') && !names.includes(l.id));
+      for (const id of names) map.moveLayer(id, dots?.id);
     });
 
     // ---------- Drawing the layers ----------
@@ -733,8 +744,16 @@
       if (cfg.streets && window.StreetsView) { sv = window.StreetsView(map, data, cfg.streets); sv.onLegend = () => renderKey(); }
       if (cfg.parcels && window.ParcelsView) { pv = window.ParcelsView(map, data, cfg.parcels, cfg.heatmap?.weights || {}, fillPoints); refresh(); }
       if (cv) { cv.mount(); refresh(); }
+      if (cfg.parcelMap && window.ParcelMap) {
+        pm = window.ParcelMap(map, data, cfg.parcelMap);
+        pm.show = (at, html, anchor) => { htmlPopup(at, html, anchor); popup.on('close', () => pm.select(null)); };
+        pm.onPick = () => { if (narrow) show(null); }; // phones: close the Map key to see the lot
+        pm.setTab(view); renderKey();
+        map.on('contextmenu', (e) => pm.remove(e));
+      }
       map.on('click', (e) => {
         if (flow?.active || route?.active) return;
+        if (pm) return pm.click(e);
         if ((view === 'streets' || view === 'traffic') && sv) return sv.click(e, htmlPopup);
         if (view === 'parcels' && pv) return pv.click(e, htmlPopup);
         if (view === 'parcels' && cv) return cv.click(e, htmlPopup);
@@ -745,6 +764,7 @@
       });
       map.on('mousemove', (e) => {
         if (flow?.active) return;
+        if (pm) { map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: pm.layers() }).length ? 'pointer' : ''; return; }
         if (cv && view === 'parcels') { map.getCanvas().style.cursor = map.queryRenderedFeatures([[e.point.x - 3, e.point.y - 3], [e.point.x + 3, e.point.y + 3]], { layers: cv.layers() }).length ? 'pointer' : ''; return; }
         map.getCanvas().style.cursor = view === 'traffic' ? 'crosshair' : view === 'streets' ? 'pointer' : view === 'parcels' ? (map.queryRenderedFeatures(e.point, { layers: ['pv-fill'] }).length ? 'pointer' : '') : badgeAt(e.point) || hitAt(e.point) ? 'pointer' : '';
         if (view === 'traffic') sv?.hover(e);
@@ -772,9 +792,9 @@
     const PIN_OFFSET = { top: [0, 0], bottom: [0, -36], left: [16, -18], right: [-16, -18], 'top-left': [0, 0], 'top-right': [0, 0], 'bottom-left': [0, -36], 'bottom-right': [0, -36] };
     let popup;
     // A popup with ready-made HTML (Streets view: a street's numbers, or a note).
-    function htmlPopup(at, html) {
+    function htmlPopup(at, html, anchor) { // anchor: pin the popup to one side (the Parcels map sets it to keep the lot clear)
       popup?.remove();
-      popup = new maplibregl.Popup({ maxWidth: '300px', focusAfterOpen: false }).setLngLat(at).setHTML(html).addTo(map);
+      popup = new maplibregl.Popup({ maxWidth: '300px', focusAfterOpen: false, ...(anchor ? { anchor } : {}) }).setLngLat(at).setHTML(html).addTo(map);
     }
     // A badge's list: every mark at the spot that the ticks and filters let through, newest first. Each row opens that
     // mark's own popup, which gets a link back to the list.
@@ -1049,6 +1069,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       keyPanel.innerHTML = `${toggle}${viewOptions}${mode === 'components' ? compsHtml() : !['streets', 'traffic'].includes(view) ? layersHtml() : ''}${heatLegend}${view === 'parcels' && pv ? pv.legendHtml() : ''}`;
       if (views && viewDef().tool === 'flow') flow?.mount(keyPanel.querySelector('.view-tool')); // Trace Water's note sits in the Map key
       if (views && viewDef().tool === 'route') route?.mount(keyPanel.querySelector('.view-tool'));
+      if (views && viewDef().tool === 'parcels') pm?.mount(keyPanel.querySelector('.view-tool'));
       syncAll();
     }
     renderKey();
@@ -1129,6 +1150,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         enterView();
         flow?.setActive(viewDef().tool === 'flow');
         route?.setActive(viewDef().tool === 'route');
+        pm?.setTab(view);
         applyMute();
         popup?.remove(); refresh(); renderKey();
         fitView();
@@ -1213,7 +1235,7 @@ ${top.length ? `<ol class="lb">${top.map(([id, n, r]) => `<li class="lb-row${r <
     };
     for (const b of buttons) b.addEventListener('click', () => show(b.getAttribute('aria-expanded') === 'true' ? null : b));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !route?.active) show(null); }); // in Navigation, Escape clears the trip instead (route.js)
-    if (narrow) map.on('click', () => { if (!route?.active) show(null); }); // Navigation keeps its panel open: taps set points
+    if (narrow) map.on('click', () => { if (!route?.active && !pm?.adding) show(null); }); // Add up keeps the key open for its totals // Navigation keeps its panel open: taps set points
     show(narrow && !(views && params.get('view') && view === params.get('view')) ? null : document.getElementById('map-key')); // desktop opens with the key showing; so does a link to a tab
   });
 })();

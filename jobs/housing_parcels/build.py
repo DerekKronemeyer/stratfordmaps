@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'src' / 'static' / 'data' / 'housing-density-parcels.json'
 TOWN = json.loads((ROOT / 'jobs' / 'housing_streets' / 'town_boundary.geojson').read_text(encoding='utf-8'))
 TOWN = TOWN.get('geometry', TOWN) if TOWN.get('type') != 'FeatureCollection' else TOWN['features'][0]['geometry']
+# Parcels left off every stratfordmaps map (Derek): 842245, the Province's parcel along the Hillsborough Bridge, which
+# makes the bridge look odd. jobs/parcels/build.py reads this list too.
+DROPPED_PIDS = ['842245']
 MIN_PARCELS = 3000  # about 4,900 in Nov 2026; fewer means the hub is broken, so keep the last file
 
 # Parcels whose middle is in town (a ~0.4 m simplify keeps the file small without moving shared edges apart visibly).
@@ -24,6 +27,7 @@ select json_build_object('pid', attrs->>'PID', 'ac', round((st_area(geom::geogra
   'g', st_asgeojson(st_simplifypreservetopology(geom, 0.000005), 6)::json)
 from canonical.feature, town
 where dataset_id = 'pei_parcels' and state is distinct from 'stale' and st_intersects(st_pointonsurface(geom), town.g)
+  and trim(attrs->>'PID') <> all(array[{', '.join(f"'{p}'" for p in DROPPED_PIDS)}]::text[])
 order by attrs->>'PID', (attrs->>'OBJECTID')::bigint;  -- some PIDs have several rows; OBJECTID keeps the order (and the file) stable
 """
 

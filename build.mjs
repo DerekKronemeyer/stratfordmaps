@@ -250,6 +250,9 @@ const streetLabels = JSON.stringify({ type: 'FeatureCollection', features: roads
   return { type: 'Feature', properties: { n: SHORT[Suffix] && name.endsWith(` ${Suffix}`) ? `${name.slice(0, -Suffix.length)}${SHORT[Suffix]}` : name, r: RANK[Type] ?? 1 }, geometry: f.geometry };
 }) });
 const streetLabelsUrl = `/static/data/street-labels.json?v=${createHash('md5').update(streetLabels).digest('hex').slice(0, 8)}`;
+// Civic numbers for every map over the aerials, zoomed in: the Parcels map's numbers, already placed on each building (jobs/parcels/build.py).
+const civicLabels = JSON.stringify({ type: 'FeatureCollection', features: JSON.parse(readFileSync(join('src', 'static', 'data', 'parcels.json'), 'utf8')).parcels.numbers.map(([t, x, y]) => ({ type: 'Feature', properties: { t }, geometry: { type: 'Point', coordinates: [x, y] } })) });
+const civicLabelsUrl = `/static/data/civic-labels.json?v=${createHash('md5').update(civicLabels).digest('hex').slice(0, 8)}`;
 
 // `infoLinks` in maps.json: site links under a map's Info text, e.g. the walking network page (mapgl.js adds them too)
 const infoLinks = (m) => (m.infoLinks || []).map((l) => `<p class="info-link"><a href="${esc(l.href)}">${esc(l.text)}</a></p>`).join('');
@@ -282,9 +285,9 @@ const mapPage = (m) => `${head({
   ${m.leaderboard ? '<div id="leaders-panel" class="map-panel map-panel--leaders" hidden></div>' : ''}
   ${m.submissions ? '<div id="submit-panel" class="map-panel map-panel--submit" hidden></div>' : ''}
 </div>
-<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, exclusive: m.exclusive || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl })};</script>
+<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, parcelMap: m.parcelMap || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, exclusive: m.exclusive || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl, civicLabels: civicLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
-${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
+${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}${m.parcelMap ? '<script src="/static/parcelmap.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
 </body>
 </html>
 `;
@@ -379,6 +382,7 @@ const writePage = (path, html) => {
 rmSync(OUT, { recursive: true, force: true });
 cpSync(join('src', 'static'), join(OUT, 'static'), { recursive: true });
 writeFileSync(join(OUT, 'static', 'data', 'street-labels.json'), streetLabels);
+writeFileSync(join(OUT, 'static', 'data', 'civic-labels.json'), civicLabels);
 // Every Stratford civic address, one "slug|12 Keppoch Road" per line, from the Address Lookup data. The photo submissions
 // form suggests from it and the Worker checks against it (a text search, so it stays well inside the Worker's CPU limit).
 {

@@ -644,3 +644,38 @@ body.gv-open { overflow: hidden; }
   .gv-prev { left: 20px; }
   .gv-next { right: 20px; }
 }
+
+/* Parcels map (parcelmap.js): notes, the Area tab's size range and size bands */
+.map-panel .pm-note { font-size: 0.92rem; margin: 10px 0 4px; }
+.map-panel .pm-range { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.92rem; flex-wrap: wrap; }
+.map-panel .pm-range input { width: 4.5em; padding: 4px 6px; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: none; color: var(--text); margin-left: 4px; }
+.map-panel .pm-bands { display: flex; flex-direction: column; margin: 6px 0 4px; }
+.map-panel .pm-band { display: flex; align-items: center; gap: 10px; padding: 5px 6px; font: inherit; font-size: 0.92rem; color: var(--text); background: none; border: 0; border-radius: 6px; cursor: pointer; text-align: left; }
+.map-panel .pm-band:hover { background: var(--surface-hover); }
+.map-panel .pm-band[aria-pressed="true"] { background: var(--surface-hover); font-weight: 600; }
+.map-panel .pm-band .pm-count { margin-left: auto; color: var(--muted); }
+.map-panel .pm-sw { width: 16px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.25); flex: none; }
+.map-panel .pm-line-sw { width: 16px; height: 3px; border-radius: 2px; flex: none; }
+.map-panel .pm-sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+.map-panel .pm-family { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; margin: 10px 0 0; }
+.map-panel .pm-clear { font: inherit; font-size: 0.85rem; color: var(--link, #4dabf7); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.map-panel .pm-modes { margin-top: 10px; }
+.map-panel .pm-lines { line-height: 1.5; }
+.map-panel .pm-search { position: relative; margin: 10px 0 2px; }
+.map-panel .pm-search .search-box { width: 100%; box-sizing: border-box; }
+.map-panel .pm-results { display: flex; flex-direction: column; margin-top: 4px; border: 1px solid var(--border); border-radius: 6px; }
+.map-panel .pm-results button { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 8px; font: inherit; font-size: 0.92rem; color: var(--text); background: none; border: 0; cursor: pointer; text-align: left; }
+.map-panel .pm-results button:hover, .map-panel .pm-results button.pm-hit { background: var(--surface-hover); }
+.map-panel .pm-results .pm-sub, .map-panel .pm-results .pm-note { margin: 0; padding: 0 2px; }
+.map-panel .pm-addup { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.maplibregl-popup-content .pm-pop-btns { display: flex; gap: 8px; margin-top: 10px; }
+.maplibregl-popup-content a.share-btn { text-decoration: none; }
+.map-panel .pm-results[hidden] { display: none; }
+
+/* Parcels: drag handle to reorder layers, and a rule above the note under the list */
+.map-panel .pm-drag { margin-left: 10px; padding: 2px 4px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; font-size: 1rem; line-height: 1; }
+.map-panel .pm-dragging { opacity: 0.6; }
+.map-panel .pm-dragging .pm-drag { cursor: grabbing; }
+.map-panel .pm-rule { border-top: 1px solid var(--border); padding-top: 8px; }
+.map-panel .pm-hist { display: block; width: 100%; height: auto; margin: 8px 0 0; }
+.map-panel .pm-hist text { font-size: 9px; fill: var(--muted); }
