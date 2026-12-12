@@ -10,7 +10,7 @@
 // mapgl.js calls window.ParcelMap(map, data, opt) after the map loads, sets pm.show (opens a popup), then calls setTab on
 // each tab change, mount(el) to fill the tab's part of the Map key, click(e) for taps and remove(e) for right clicks.
 window.ParcelMap = function (map, data, opt) {
-  const info = { split: {}, addresses: {}, numbers: [], views: {}, coastal: [], frontage: {}, empty: {}, types: {}, frontSides: {}, frontBars: {}, frontLines: {}, ...(data.parcels || {}) };
+  const info = { split: {}, addresses: {}, views: {}, coastal: [], frontage: {}, empty: {}, types: {}, frontSides: {}, frontBars: {}, frontLines: {}, ...(data.parcels || {}) };
   const coastal = new Set(info.coastal), gov = new Set(info.government || []);
   const COAST = '#0b2a6f'; // dark blue
   // Empty lots, by kind of zone (Derek 2026-12-08): residential orange, mixed use dark orange, industrial brown.

@@ -250,8 +250,8 @@ const streetLabels = JSON.stringify({ type: 'FeatureCollection', features: roads
   return { type: 'Feature', properties: { n: SHORT[Suffix] && name.endsWith(` ${Suffix}`) ? `${name.slice(0, -Suffix.length)}${SHORT[Suffix]}` : name, r: RANK[Type] ?? 1 }, geometry: f.geometry };
 }) });
 const streetLabelsUrl = `/static/data/street-labels.json?v=${createHash('md5').update(streetLabels).digest('hex').slice(0, 8)}`;
-// Civic numbers for every map over the aerials, zoomed in: the Parcels map's numbers, already placed on each building (jobs/parcels/build.py).
-const civicLabels = JSON.stringify({ type: 'FeatureCollection', features: JSON.parse(readFileSync(join('src', 'static', 'data', 'parcels.json'), 'utf8')).parcels.numbers.map(([t, x, y]) => ({ type: 'Feature', properties: { t }, geometry: { type: 'Point', coordinates: [x, y] } })) });
+// Civic numbers for every map over the aerials, zoomed in, already placed on each building (civic-numbers.json, jobs/parcels/build.py).
+const civicLabels = JSON.stringify({ type: 'FeatureCollection', features: JSON.parse(readFileSync(join('src', 'static', 'data', 'civic-numbers.json'), 'utf8')).map(([t, x, y]) => ({ type: 'Feature', properties: { t }, geometry: { type: 'Point', coordinates: [x, y] } })) });
 const civicLabelsUrl = `/static/data/civic-labels.json?v=${createHash('md5').update(civicLabels).digest('hex').slice(0, 8)}`;
 
 // `infoLinks` in maps.json: site links under a map's Info text, e.g. the walking network page (mapgl.js adds them too)

@@ -24,7 +24,7 @@
 # Density's file (housing-density-parcels.json, jobs/housing_parcels/build.py), so it loads them once for both maps.
 #   python jobs/parcels/build.py         (needs shapely, like housing_streets and walking_network)
 # The hub query runs through HUB_PSQL (as in .env for fetch-lookup.mjs), else `docker exec maps-db psql` (on elsa).
-# Writes src/static/data/parcels.json (the map's data file: Info text, background, and `parcels`).
+# Writes src/static/data/parcels.json (the map's data file: Info text, background, and `parcels`) and civic-numbers.json.
 import json
 import math
 import os
@@ -44,31 +44,19 @@ from shapely.strtree import STRtree
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'jobs' / 'parcels'
 OUT = ROOT / 'src' / 'static' / 'data' / 'parcels.json'
+NUMBERS = ROOT / 'src' / 'static' / 'data' / 'civic-numbers.json'  # [number, x, y] on each building, for every map's aerials (build.mjs)
 ZONES = json.loads((HERE / 'zones-bylaw56.json').read_text(encoding='utf-8'))
 RESIDENTIAL = {'RL', 'RM1', 'RM2', 'RH', 'RN'}
 # Empty lots come in three kinds, by zone (Derek 2026-12-08). Other zones (agricultural, open space, institutional) don't count.
 EMPTY_KINDS = {'res': RESIDENTIAL, 'mixed': {'GMU', 'WMU', 'CMU'}, 'ind': {'M1', 'M2'}}
-# Government land: lots owned by a government or public body in the Town's parcel records (hub stratford_parcels; the same
-# owner list as the Google My Maps layer, sandbox-projects/scripts/stratford-data-scraper/owners.py), and the placeholder PIDs the Province gives public land (111111, 222222,
-# 444444). 516021 is Town land with a numbered company on the record (the Town says it owns it; the trail runs through it).
-# Shown as a Base layer, and never residential: not empty lots, and not typed as a small residential lot (Derek 2026-12-07).
-# Only the PIDs and outlines come out of the hub, never owner names. A lot also counts when 90% or more of it is inside one of
-# those parcels: the Province renumbers lots after the Town's records were taken (1198118, once 328062). Not the Town's Town-owned property layer: it lists whole developer
-# PIDs (882084, 289637), likely for park land inside them.
-GOVERNMENT = {'111111', '222222', '444444', '516021'}
-GOVERNMENT_OWNERS = ['TOWN OF STRATFORD', 'GOVERNMENT OF PRINCE EDWARD ISLAND', 'PEI HOUSING CORPORATION', 'GOVERNMENT OF CANADA',
-                     'STRATFORD UTILITY CORPORATION', 'STRATFORD UTILITY CORP', 'VILLAGE OF SOUTHPORT',
-                     'CHARLOTTETOWN AREA DEVELOPMENT CORPORATION', 'BUNBURY SOUTHPORT POLLUTION CONTROL COMMISSION',
-                     'CROSSROADS COMMUNITY COUNCIL', 'REGIONAL ADMINISTRATIVE SCHOOL UNIT NO 3', 'CROSS ROADS UTILITY CORPORATIO N',
-                     'STRATFORD BUSINESS PARK CORPORATION INC', 'CROSSROADS COMMUNITY IMPROVEMENT COMMITTEE', 'COMMUNITY OF BUNBURY',
-                     'COMMUNITY OF STRATFORD', 'COMUNITY OF CROSS ROADS', 'STRATFORD COMMUNITY SENIORS COMPLEX LTD']
+# Government land: a fixed list (jobs/parcels/government.json, edited by hand), since the Town's property records it came
+# from are no longer published (last copy Oct 2026; Derek 2026-12-12). An entry is a parcel ID (every piece of it) or one
+# piece's lot key (859009-2). Shown as a Base layer, and never residential: not empty lots, and not typed as a small
+# residential lot (Derek 2026-12-07).
+GOVERNMENT = set(json.loads((HERE / 'government.json').read_text(encoding='utf-8')))
 
 
 GOV_LOTS = set()  # lot keys on government land, set in measure()
-# Ownership Derek knows the Town's records get wrong (2026-12-07), by lot key: True = government land, False = not.
-# 85 Clarey Way was sold after the records were taken; the second piece of 859009 is the Town's though the PID's record
-# names the owner of 28/30 Aspin Crescent (Dolibarr TK2612-0097). Drop an entry once the records agree.
-OWNER_FIXES = {'1191980': False, '859009-2': True}
 
 
 def zone(key):
@@ -88,10 +76,7 @@ select json_build_object('k', 'a', 'pid', attrs->>'PID', 'no', (attrs->>'STREET_
 from canonical.feature where dataset_id = 'pei_civic_addresses' and state is distinct from 'stale' and attrs->>'STREET_NO' is not null;
 select json_build_object('k', 'park', 'g', st_asgeojson(geom, 7)::json) from canonical.feature
 where dataset_id = 'stratford_parks_open_space' and state is distinct from 'stale';
-select json_build_object('k', 'gov', 'pid', trim(attrs->>'PID'), 'g', st_asgeojson(geom, 7)::json) from canonical.feature
-where state is distinct from 'stale' and dataset_id = 'stratford_parcels' and (upper(regexp_replace(trim(coalesce(attrs->>'LASTNAME', '') || ' ' || coalesce(attrs->>'FIRSTNAME', '')), '[[:space:]]+', ' ', 'g'))
-    = any(array[%(owners)s]));
-""" % {'owners': ', '.join(f"'{o}'" for o in GOVERNMENT_OWNERS), 'dropped': ', '.join(f"'{p}'" for p in DROPPED_PIDS)}
+""" % {'dropped': ', '.join(f"'{p}'" for p in DROPPED_PIDS)}
 
 # Metres on a flat grid centred on Stratford (good to well under 1% across town).
 K = math.cos(math.radians(46.22))
@@ -414,8 +399,7 @@ def measure(rows):
     pids = list(lots)
     built = {p: any(lots[p].intersection(bld[j]).area >= 20 for j in btree.query(lots[p])) for p in pids}
     acres = {p: lots[p].area / ACRE for p in pids}
-    gov_land = unary_union([transform(to_m, shape(r['g'])).buffer(0) for r in rows if r['k'] == 'gov'])
-    GOV_LOTS.update(p for p in pids if OWNER_FIXES.get(p, OWNER_FIXES.get(pid_of(p), pid_of(p) in GOVERNMENT or lots[p].intersection(gov_land).area >= 0.9 * lots[p].area)))
+    GOV_LOTS.update(p for p in pids if p in GOVERNMENT or pid_of(p) in GOVERNMENT)
     # Empty: room for a house, judged on the lot itself (Derek 2026-12-07: comparing with the built lots beside it failed in new
     # subdivisions, where most neighbours are empty too, and beside corner lots with long frontage).
     def width(g):  # the short side of the smallest rectangle around the lot
@@ -801,7 +785,7 @@ INFO = ("Every property in Stratford, as drawn on the Province of PEI's parcel m
         "doesn't touch another lot or the water, in metres or in metres per acre. Most lots in town have about 23 or 30 m of frontage, so the bands are split between those lengths, and you can turn bands on and off the same way.\n\n"
         "Each piece of land the Province draws counts as its own lot. Some parcel IDs cover several pieces, like land split by a "
         "road, or new house lots that don't have their own parcel ID yet, so they show up as several lots. "
-        "Lot lines and addresses come from the Province of PEI. Buildings are my own outlines. Government land from the Town's property records, zones from the Town's new zoning bylaw. "
+        "Lot lines and addresses come from the Province of PEI. Buildings are my own outlines. Government land from the Town's property records as of October 2026, zones from the Town's new zoning bylaw. "
         "Lot lines, sizes and frontage are approximate, worked out from public data rather than a survey, so check with the Town for anything official. "
         "If you notice anything strange, let me know.")
 
@@ -824,7 +808,6 @@ def main():
     for r in rows:  # some PIDs come with a stray space ("111111 ")
         if r.get('pid'):
             r['pid'] = r['pid'].strip()
-    GOVERNMENT.update(r['pid'] for r in rows if r['k'] == 'gov' and r['pid'])
     rows += buildings()
     if sum(r['k'] == 'p' for r in rows) < MIN_PARCELS:
         sys.exit('Too few parcels came back from the hub (expected about 4,900). Left the file as it was.')
@@ -974,13 +957,14 @@ def main():
                 look = d.interpolate(20 if i == 0 else d.length - 20)
         heading = round(math.degrees(math.atan2(look.x - at.x, look.y - at.y))) % 360
         views[p] = [*(round(v, 5) for v in to_deg(at.x, at.y)), heading]  # 5 decimals: about 1 m
-    parcels = {'split': split, 'addresses': addresses, 'numbers': numbers, 'views': views, 'coastal': coastal, 'frontage': dict(sorted(front.items())), 'empty': empty, 'government': sorted(GOV_LOTS, key=by_key), 'types': types, 'typoKey': typo_key, 'frontSides': dict(sorted(lines.items())), 'frontBars': dict(sorted(bar_lines.items())), 'unparcelled': unparcelled}
+    parcels = {'split': split, 'addresses': addresses, 'views': views, 'coastal': coastal, 'frontage': dict(sorted(front.items())), 'empty': empty, 'government': sorted(GOV_LOTS, key=by_key), 'types': types, 'typoKey': typo_key, 'frontSides': dict(sorted(lines.items())), 'frontBars': dict(sorted(bar_lines.items())), 'unparcelled': unparcelled}
     data = {'name': 'Parcels', 'center': [-63.085, 46.222], 'zoom': 13.4, 'updated': None, 'basemap': basemap, 'description': INFO,
             'layers': [], 'parcels': parcels}
     # 'updated' moves only when the lots' details change, so the nightly sync doesn't commit an identical file.
     old = json.loads(OUT.read_text(encoding='utf-8')) if OUT.exists() else {}
     data['updated'] = old['updated'] if old.get('parcels') == parcels and old.get('updated') else f'{date.today()}T00:00:00.000Z'
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    NUMBERS.write_text(json.dumps(numbers, separators=(',', ':')), encoding='utf-8')
     print(f'{len(lots)} lots, {len(addresses)} with an address, {len(coastal)} coastal, {sum(1 for v in front.values() if v)} with frontage, '
           f'empty {({k: len(v) for k, v in empty.items()})}, {OUT.stat().st_size / 1e3:.0f} KB')
     print('types:', {k: len(v) for k, v in types.items()})
