@@ -851,7 +851,7 @@
       popup?.remove();
       popup = new maplibregl.Popup({ maxWidth: '340px', focusAfterOpen: false, offset: f.geometry.type === 'Point' && l.pins ? PIN_OFFSET : 8 })
         .setLngLat(at)
-        .setHTML(`${p.name ? `<h3>${esc(p.name).replace(/\n/g, '<br>')}</h3>` : ''}${status}${rows ? `<table>${rows}</table>` : ''}${p.description ? richText(p.description) : ''}`)
+        .setHTML(`${p.name ? `<h3>${esc(p.name).replace(/\n/g, '<br>')}</h3>` : ''}${status}${rows ? `<table>${rows}</table>` : ''}${p.description ? richText(p.description) : ''}${cfg.layerNotes?.[l.name] ? `<p class="popup-note">${esc(cfg.layerNotes[l.name])}</p>` : ''}`) // maps.json layerNotes: fixed note under every popup of a layer
         .addTo(map);
       const box = popup.getElement();
       if (votable(l, p)) box.querySelector('.maplibregl-popup-content').append(voteBox(p.id));

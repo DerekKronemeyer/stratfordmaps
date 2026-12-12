@@ -260,6 +260,7 @@
    "umap": "short-term-rentals_14",
    "search": true,
    "searchPlaceholder": "Search addresses, names, licences…",
+   "layerNotes": { "Unlicensed with listings": "This is not an official record. I matched public listings to Tourism PEI licences myself and may have made a mistake, so please check with the Province before relying on it." },
    "infoLinks": [{ "href": "https://www.princeedwardisland.ca/en/feature/licensed-tourism-accommodations-search", "text": "Look up licensed accommodations on the Province's website" }],
    "thumb": "/static/thumbs/short-term-rentals.jpg"
   },

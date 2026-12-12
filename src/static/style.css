@@ -202,6 +202,7 @@ body.site { overflow-x: clip; }
 .maplibregl-popup-content p { margin: 0 0 8px; color: var(--muted); }
 .maplibregl-popup-content p:last-child { margin-bottom: 0; }
 .maplibregl-popup-content p.status { color: var(--text); }
+.maplibregl-popup-content p.popup-note { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 0.8rem; font-style: italic; }
 /* Vote button (maps with votes): fills over a second while the vote is sent; the note line's space is kept so nothing moves. */
 :is(.maplibregl-popup-content, .gallery-page) .vote { margin-top: 10px; }
 :is(.maplibregl-popup-content, .gallery-page) .vote-row { display: flex; align-items: center; gap: 12px; }
