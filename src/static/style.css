@@ -308,6 +308,8 @@ body.site { overflow-x: clip; }
 .flow-note .flow-msg { margin: 0 0 10px; font-size: 0.95rem; line-height: 1.45; }
 .flow-note .flow-caveat { margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
 .bg-ctrl .bg-btn { display: grid; place-items: center; color: var(--text); }
+.reset-ctrl .reset-btn { display: grid; place-items: center; color: var(--text); }
+.reset-ctrl svg { transform-origin: 50% 50%; }
 .bg-menu { position: absolute; top: 0; right: calc(100% + 8px); display: flex; flex-direction: column; min-width: 120px; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .bg-menu[hidden] { display: none; }
 .bg-menu button { font: inherit; font-size: 0.9rem; text-align: left; white-space: nowrap; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }

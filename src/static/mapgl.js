@@ -415,6 +415,21 @@
       onRemove() { this.el.remove(); }
     }
     map.addControl(new BackgroundControl(), 'top-right');
+    // Reset view: a compass under the Background button. Its needle turns with the map; a click puts north up and looks straight down.
+    class ResetViewControl {
+      onAdd() {
+        this.el = document.createElement('div');
+        this.el.className = 'maplibregl-ctrl maplibregl-ctrl-group reset-ctrl';
+        this.el.innerHTML = `<button type="button" class="reset-btn" aria-label="Reset view (north up, looking straight down)" title="Reset view"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2.5 16 12h-8z" fill="#ff5a4e"/><path d="M12 21.5 8 12h8z" fill="currentColor"/></svg></button>`;
+        const svg = this.el.querySelector('svg');
+        const turn = () => { svg.style.transform = `rotateX(${map.getPitch()}deg) rotate(${-map.getBearing()}deg)`; };
+        map.on('rotate', turn); map.on('pitch', turn); turn();
+        this.el.querySelector('button').addEventListener('click', () => map.easeTo({ bearing: 0, pitch: 0 }));
+        return this.el;
+      }
+      onRemove() { this.el.remove(); }
+    }
+    map.addControl(new ResetViewControl(), 'top-right');
     // Once the map's layers are drawn, lift the street names above its lines and areas (the Streets map's own lines
     // run right along them) but keep them under its dots, like Google.
     map.once('idle', () => {
