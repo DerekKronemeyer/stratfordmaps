@@ -129,7 +129,9 @@ body.site { overflow-x: clip; }
 .map-wrap #map { position: absolute; inset: 0; background: var(--surface); }
 .map-buttons { position: absolute; top: 10px; left: 10px; z-index: 2; display: flex; gap: 8px; }
 .map-buttons button, .map-buttons a { display: inline-flex; text-decoration: none; align-items: center; gap: 8px; padding: 8px 12px; font: inherit; font-size: 0.95rem; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
-.map-buttons a:hover, .map-buttons button:hover, .map-buttons button[aria-expanded="true"] { background: var(--surface-hover); }
+/* Hover shade only where there's a real pointer, so a tap on a phone doesn't leave it stuck on; the open panel's button gets a green ring (inset shadow thickens the border without resizing it) */
+@media (hover: hover) { .map-buttons a:hover, .map-buttons button:hover { background: var(--surface-hover); } }
+.map-buttons button[aria-expanded="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent), 0 2px 8px rgba(0,0,0,.35); }
 .map-panel { position: absolute; top: 56px; left: 10px; z-index: 2; width: max-content; min-width: 300px; max-width: min(360px, calc(100% - 20px)); /* grows with its content, 300 to 360 */ max-height: calc(100% - 90px); overflow: auto; padding: 14px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 16px rgba(0,0,0,.4); }
 .map-panel[hidden] { display: none; }
 .map-panel--wide { width: 360px; }
