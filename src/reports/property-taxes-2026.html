@@ -1,0 +1,40 @@
+<article class="report">
+<div class="prose">
+<p class="muted small"><a href="/reports">Reports</a></p>
+<h1>{{title}}</h1>
+<p class="muted small">{{published}}</p>
+<p>Enter your yearly property tax to see how much went to the Province and how much went to each Town service in the year ended March 31, 2026. The numbers come from the Town&rsquo;s <button type="button" class="term" data-term="draft">draft financial statements</button> for that year, the same ones behind my <a href="/reports/revenues-and-expenses-2026">Town Revenues and Expenses, 2025-26</a> report.</p>
+<div class="tax-calc">
+<label for="tax-input">Your yearly property tax: $</label>
+<input id="tax-input" type="text" inputmode="decimal" autocomplete="off" placeholder="6,040">
+<p class="tax-help">Starting example: a <button type="button" class="term" data-term="resident">resident homeowner</button>&rsquo;s property <button type="button" class="term" data-term="assessment">assessed</button> at $400,000, the example the Town uses in its 2026-27 budget report. Enter the total from your own tax bill to see your numbers. Your total is on your provincial property tax bill.</p>
+</div>
+<div id="tax-result" aria-live="polite"></div>
+<p class="muted small">How it&rsquo;s split: resident homeowners pay $1.51 <button type="button" class="term" data-term="per100">per $100 of assessment</button>, $1.00 to the Province and $0.51 to the Town, so the Town gets 51 of every 151 cents. The Town&rsquo;s part is split by each service&rsquo;s share of the Town&rsquo;s spending in the year ended March 31, 2026, not counting the water and sewer utility, the Business Park and the Housing Accelerator Fund, which have their own funding, or the money moved into reserves.</p>
+
+<h2 id="compare">What would it be in Cornwall, Charlottetown or Summerside?</h2>
+<p>For a property with the same assessed value, here&rsquo;s what a resident homeowner pays in 2026 in each place. Every resident homeowner on PEI pays the Province $1.00 per $100 of assessment, and each town or city adds its own rate on top.</p>
+<div id="tax-compare" aria-live="polite"></div>
+<p class="muted small">Water and sewer are billed separately in all four and aren&rsquo;t included. Each place also provides different services for its rate.</p>
+
+<h2 id="history">How has Stratford&rsquo;s rate changed?</h2>
+<p>Council sets the Town&rsquo;s rate each March. Here&rsquo;s the total rate resident homeowners paid each year per $100 of assessment, the Province&rsquo;s part and the Town&rsquo;s part. Tap a year to see what it would be on your bill.</p>
+<div id="tax-history" aria-live="polite"></div>
+<p class="muted small">The Province&rsquo;s part is its $1.50 rate less a $0.50 credit for residents, $1.00 in every year shown. In 2008 the Province took over $0.20 of the Town&rsquo;s rate and replaced it with a grant to the Town, so the Town&rsquo;s rate went down but the total bill didn&rsquo;t. The Town&rsquo;s budget documents for 2016 and 2017 don&rsquo;t give the rate, but its 2020 budget speech says residential rates hadn&rsquo;t gone up since 2003. I haven&rsquo;t found a published rate for the years before 2010.</p>
+
+<h2>Sources</h2>
+<ul class="sources">
+<li><a href="https://stratford.civicweb.net/document/164652/" target="_blank" rel="noopener">Town of Stratford draft financial statements, year ended March 31, 2026</a></li>
+<li><a href="https://stratford.civicweb.net/document/160982/" target="_blank" rel="noopener">Resolution FT001-2026, 2026-27 operating budget and tax rates</a></li>
+<li><a href="https://stratford.civicweb.net/document/161473/" target="_blank" rel="noopener">Town of Stratford 2026/27 budget report</a></li>
+<li>Town of Stratford municipal tax rates page, archived copies from <a href="https://web.archive.org/web/20100109165744/http://www.townofstratford.ca/content/municipal-tax-rates" target="_blank" rel="noopener">2010</a> and <a href="https://web.archive.org/web/20130918033942/http://www.townofstratford.ca/town-hall/rates-permits-services/municipal-tax-rates/" target="_blank" rel="noopener">2013</a></li>
+<li>Town of Stratford budget speeches and documents: <a href="https://townofstratford.ca/wp-content/uploads/2025/09/2012-Budget-Speech.pdf" target="_blank" rel="noopener">2012</a> (also the 2008 change), <a href="https://townofstratford.ca/wp-content/uploads/2025/09/2013-Budget-Speech.pdf" target="_blank" rel="noopener">2013</a>, <a href="https://townofstratford.ca/wp-content/uploads/2025/09/2014-Town-of-Stratford-Budget-Document.pdf" target="_blank" rel="noopener">2014</a>, <a href="https://townofstratford.ca/wp-content/uploads/2025/09/2015-Town-of-Stratford-Budget-Document.pdf" target="_blank" rel="noopener">2015</a>, <a href="https://townofstratford.ca/wp-content/uploads/2025/09/2018-Town-of-Stratford-Budget-Document.pdf" target="_blank" rel="noopener">2018</a>, and the <a href="https://stratford.civicweb.net/document/103410/" target="_blank" rel="noopener">2020 draft budget speech</a></li>
+<li><a href="https://www.princeedwardisland.ca/sites/default/files/legislation/r-05-real_property_tax_act.pdf" target="_blank" rel="noopener">PEI Real Property Tax Act</a>, sections 4 and 5 (the Province&rsquo;s rate and resident credit)</li>
+<li>Town of Stratford tax rate resolutions: <a href="https://stratford.civicweb.net/document/86821/" target="_blank" rel="noopener">2019</a>, <a href="https://stratford.civicweb.net/document/97580/" target="_blank" rel="noopener">2020</a>, <a href="https://stratford.civicweb.net/document/105483/" target="_blank" rel="noopener">2021</a>, <a href="https://stratford.civicweb.net/document/117227/" target="_blank" rel="noopener">2022</a>, <a href="https://stratford.civicweb.net/document/125958/" target="_blank" rel="noopener">2023</a>, <a href="https://stratford.civicweb.net/document/136033/" target="_blank" rel="noopener">2024</a>, <a href="https://stratford.civicweb.net/document/147707/" target="_blank" rel="noopener">2025</a> and 2026 (FT001-2026 above)</li>
+<li><a href="https://cornwallpe.ca/wp-content/uploads/2026/05/March-25-2026.pdf" target="_blank" rel="noopener">Town of Cornwall council minutes, March 25, 2026 (2026 tax rates)</a></li>
+<li><a href="https://www.charlottetown.ca/common/pages/GetFile.ashx?key=GS5EAaLQ" target="_blank" rel="noopener">City of Charlottetown 2026-2027 Financial Plan, capital and operating budgets</a></li>
+<li><a href="https://summersideca.hosted.civiclive.com/UserFiles/Servers/Server_19514871/File/Tanner/2026-2027%20Budget.pdf" target="_blank" rel="noopener">City of Summerside 2026-27 budget</a></li>
+</ul>
+<p>Spotted something that looks off? <a href="{{facebook}}">Message me on Facebook</a>.</p>
+</div>
+</article>

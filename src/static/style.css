@@ -684,3 +684,19 @@ body.gv-open { overflow: hidden; }
 .map-panel .pm-rule { border-top: 1px solid var(--border); padding-top: 8px; }
 .map-panel .pm-hist { display: block; width: 100%; height: auto; margin: 8px 0 0; }
 .map-panel .pm-hist text { font-size: 9px; fill: var(--muted); }
+
+/* Where Your Property Taxes Go: line graph of the Town's rate over the years */
+.rate-chart { position: relative; margin: 8px 0 0; }
+.rate-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.rate-chart .grid { stroke: var(--border); stroke-width: 1; }
+.rate-chart .axis { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rate-chart .end { fill: var(--text); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rate-chart .line { fill: none; stroke: #6cc58f; stroke-width: 2; stroke-linejoin: round; }
+.rate-chart .dot { fill: #6cc58f; stroke: var(--bg); stroke-width: 2; }
+.rate-chart .dot.on { r: 6; }
+.rate-chart .hit { fill: transparent; cursor: pointer; }
+.rate-chart .band-prov { fill: #8a9099; fill-opacity: 0.3; }
+.rate-chart .band-town { fill: #6cc58f; fill-opacity: 0.4; }
+.rate-chart .gap { stroke: var(--bg); stroke-width: 2; }
+.rate-chart .band-name { fill: var(--text); font-size: 13px; }
+.rate-tip { position: absolute; z-index: 5; pointer-events: none; white-space: nowrap; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.88rem; line-height: 1.4; }

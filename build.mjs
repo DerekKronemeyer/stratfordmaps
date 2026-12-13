@@ -182,8 +182,9 @@ const reportBody = (r) => {
 <p>${esc(r.description)} It isn&rsquo;t ready yet.</p>
 </article>`;
 };
-const reportScripts = (r) => existsSync(join('src', 'static', 'reports', `${r.slug}.js`)) ? `<script src="/static/reports/${r.slug}.js"></script>
-` : '';
+// `scripts` in reports.json: shared files in src/static/reports/ that load before the report's own script (e.g. figures two reports use).
+const reportScripts = (r) => [...(r.scripts || []), r.slug].filter((n) => existsSync(join('src', 'static', 'reports', `${n}.js`))).map((n) => `<script src="/static/reports/${n}.js"></script>
+`).join('');
 
 // ---------- Address Lookup ----------
 
