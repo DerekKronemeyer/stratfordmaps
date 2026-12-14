@@ -336,12 +336,15 @@
     // `done.default` sets the starting choice (e.g. Wildlife starts on Yes: confirmed only).
     const showDefault = done?.default || 'all';
     let showMode = done && ['all', 'planned', 'completed'].includes(params.get('show')) ? params.get('show') : showDefault;
-    // Date range (`dates` in maps.json, e.g. Wildlife): a preset (all time, last 12 months, last 30 days, last 7 days)
-    // or a custom From/To range. dateFrom null = all dates. Features with no date are hidden while a range is set.
+    // Date range (`dates` in maps.json, e.g. Wildlife): a preset (all time, last 12 months, last 30 days, last 7 days),
+    // years (click a year for that year, then a second year for the range between them), or exact From/To dates.
+    // dateFrom null = all dates. Features with no date are hidden while a range is set.
     const dates = cfg.dates;
     const allDates = dates ? data.layers.flatMap((l) => l.features.map((f) => String(f.properties[dates.field] || '').slice(0, 10))).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort() : [];
-    let dateFrom = null, dateTo = null, datePreset = 'all', dateMenuOpen = false;
-    const PRESETS = [['all', 'All time'], ['12m', 'Last 12 months'], ['30d', 'Last 30 days'], ['7d', 'Last 7 days'], ['custom', 'Custom range']];
+    // datePreset: a PRESETS key, 'years' or 'exact'. yearAnchor: the year just clicked, waiting for a second click.
+    let dateFrom = null, dateTo = null, datePreset = 'all', dateMenuOpen = false, yearAnchor = null, exactOpen = false;
+    const PRESETS = [['all', 'All time'], ['12m', 'Last 12 months'], ['30d', 'Last 30 days'], ['7d', 'Last 7 days']];
+    const dataYears = [...new Set(allDates.map((d) => +d.slice(0, 4)))].sort((a, b) => b - a); // newest first
     const firstDay = () => allDates[0] || '1900-01-01';
     const lastDay = () => allDates[allDates.length - 1] || '2100-01-01';
     const dateOk = (p) => !dates || !dateFrom || (String(p[dates.field] || '').slice(0, 10) >= dateFrom && String(p[dates.field] || '').slice(0, 10) <= dateTo);
@@ -1024,8 +1027,17 @@
     // A tick-all box above the list on maps with more than one layer to tick.
     // On those maps the box is the section heading ("LAYERS"); one-layer maps and `exclusive` maps keep a plain heading.
     const layersHead = !cfg.oneLayer && !exGroups.length && data.layers.length > 1 ? '<label class="all-row key-head"><input type="checkbox" data-layers-all aria-label="Select all layers"><span>Layers</span></label>' : '<legend>Layers</legend>';
-    const dateText = () => (datePreset === 'custom' ? (dateFrom ? `${dayLabel(dateFrom)} to ${dayLabel(dateTo)}` : 'Custom range') : datePreset === 'all' ? 'All' : PRESETS.find(([k]) => k === datePreset)[1]);
-    const dateMenu = () => `<div class="date-menu">${PRESETS.map(([k, label]) => `<label><input type="radio" name="date-preset" value="${k}"${k === datePreset ? ' checked' : ''}><span>${label}</span></label>`).join('')}${datePreset === 'custom' ? `<div class="date-custom"><label>From <input type="date" data-date-input="from" min="${firstDay()}" max="${lastDay()}" value="${dateFrom || ''}"></label><label>To <input type="date" data-date-input="to" min="${firstDay()}" max="${lastDay()}" value="${dateTo || ''}"></label></div>` : ''}</div>`;
+    const yearOf = (iso) => +iso.slice(0, 4);
+    const dateText = () => (datePreset === 'years' ? (yearOf(dateFrom) === yearOf(dateTo) ? `${yearOf(dateFrom)}` : `${yearOf(dateFrom)} to ${yearOf(dateTo)}`)
+      : datePreset === 'exact' ? (dateFrom === dateTo ? dayLabel(dateFrom) : `${dayLabel(dateFrom)} to ${dayLabel(dateTo)}`)
+      : datePreset === 'all' ? 'All' : PRESETS.find(([k]) => k === datePreset)[1]);
+    const yearOn = (y) => datePreset === 'years' && y >= yearOf(dateFrom) && y <= yearOf(dateTo);
+    // The hint line always takes its space (visibility, not hidden), so the Exact dates button below it never moves.
+    const dateMenu = () => `<div class="date-menu">${PRESETS.map(([k, label]) => `<label><input type="radio" name="date-preset" value="${k}"${k === datePreset ? ' checked' : ''}><span>${label}</span></label>`).join('')}
+<div class="date-years" role="group" aria-label="Years">${dataYears.map((y) => `<button type="button" data-year="${y}" aria-pressed="${yearOn(y)}"${y === yearAnchor ? ' class="anchor"' : ''}>${y}</button>`).join('')}</div>
+<p class="date-hint"${yearAnchor === null ? ' style="visibility:hidden"' : ''}>Click another year for a range</p>
+<button type="button" class="date-exact-btn" data-date-exact aria-expanded="${exactOpen}">Exact dates <span class="caret" aria-hidden="true">▾</span></button>
+${exactOpen ? `<div class="date-custom"><label>From <input type="date" data-date-input="from" min="${firstDay()}" max="${lastDay()}" value="${dateFrom || ''}"></label><label>To <input type="date" data-date-input="to" min="${firstDay()}" max="${lastDay()}" value="${dateTo || ''}"></label></div>` : ''}</div>`;
     const dateRow = () => (dates ? `<div class="seg-row"><span>${esc(dates.label || 'Date range')}</span><div class="seg"><button type="button" class="date-btn" data-date-btn aria-expanded="${dateMenuOpen}" aria-pressed="${datePreset !== 'all'}">${esc(dateText())} <span class="caret" aria-hidden="true">▾</span></button></div></div>${dateMenuOpen ? dateMenu() : ''}` : '');
     const openGroups = new Set(); // groups opened with ▾ (closed when the map loads)
     const layerRow = (l, i) => `${inPick(l) && !inPick(data.layers[i + 1] || {}) ? '<hr class="key-sep">' : ''}<label><input ${inPick(l) ? 'type="radio" name="pick-one"' : layerInput} data-i="${i}"${l.show ? ' checked' : ''}>${swatch(l)}<span>${esc(layerLabel(l))}</span><span class="layer-count" data-count="${i}">${layerCount(l)}</span></label>`;
@@ -1121,13 +1133,14 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (t.name === 'date-preset') {
         datePreset = t.value;
         const today = new Date(), back = (days) => isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - days));
-        [dateFrom, dateTo] = { all: [null, null], '12m': [back(365), isoDay(today)], '30d': [back(30), isoDay(today)], '7d': [back(7), isoDay(today)], custom: [dateFrom, dateTo] }[datePreset];
-        if (datePreset === 'custom' && !dateFrom) [dateFrom, dateTo] = [firstDay(), lastDay()];
-        dateMenuOpen = datePreset === 'custom'; // a preset is one click; custom stays open for the From/To boxes
+        [dateFrom, dateTo] = { all: [null, null], '12m': [back(365), isoDay(today)], '30d': [back(30), isoDay(today)], '7d': [back(7), isoDay(today)] }[datePreset];
+        dateMenuOpen = false; yearAnchor = null; exactOpen = false; // a preset is one click
         refresh(); renderKey();
       }
       if (t.dataset.dateInput && t.value) {
         if (t.dataset.dateInput === 'from') dateFrom = t.value; else dateTo = t.value;
+        dateFrom ||= firstDay(); dateTo ||= lastDay(); // one box filled in: the other end is the first or last record
+        datePreset = 'exact'; yearAnchor = null;
         if (dateFrom > dateTo) [dateFrom, dateTo] = [dateTo, dateFrom];
         refresh(); renderKey();
       }
@@ -1149,7 +1162,16 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       }
     });
     keyPanel.addEventListener('click', (e) => {
-      if (e.target.closest('[data-date-btn]')) { dateMenuOpen = !dateMenuOpen; renderKey(); }
+      if (e.target.closest('[data-date-btn]')) { dateMenuOpen = !dateMenuOpen; yearAnchor = null; renderKey(); }
+      // Years: the first click shows that year; a second click on another year shows the range between them.
+      const yearBtn = e.target.closest('[data-year]');
+      if (yearBtn) {
+        const y = +yearBtn.dataset.year, [a, b] = yearAnchor !== null && yearAnchor !== y ? [Math.min(y, yearAnchor), Math.max(y, yearAnchor)] : [y, y];
+        yearAnchor = a === b && yearAnchor !== y ? y : null;
+        [dateFrom, dateTo, datePreset] = [`${a}-01-01`, `${b}-12-31`, 'years'];
+        refresh(); renderKey();
+      }
+      if (e.target.closest('[data-date-exact]')) { exactOpen = !exactOpen; renderKey(); }
       const groupBtn = e.target.closest('[data-group-toggle]');
       if (groupBtn) {
         const g = groupBtn.dataset.groupToggle, open = !openGroups.has(g);
@@ -1162,7 +1184,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       const showBtn = e.target.closest('[data-show]');
       if (showBtn) { setShow(showBtn.dataset.show); renderKey(); } // layer counts follow the Yes/No choice
       // Reset (beside the FILTERS heading): every layer on, All, all dates, no search.
-      if (e.target.closest('[data-clear]')) { for (const l of data.layers) l.show = true; dateFrom = dateTo = null; datePreset = 'all'; dateMenuOpen = false; searchText = ''; setShow('all'); renderKey(); }
+      if (e.target.closest('[data-clear]')) { for (const l of data.layers) l.show = true; dateFrom = dateTo = null; datePreset = 'all'; dateMenuOpen = false; yearAnchor = null; exactOpen = false; searchText = ''; setShow('all'); renderKey(); }
       const svBtn = e.target.closest('[data-sv]');
       if (svBtn && sv) { popup?.remove(); sv.pick(svBtn.dataset.sv, svBtn.dataset.v); return; }
       const cvBtn = e.target.closest('[data-cv]');

@@ -155,11 +155,20 @@ body.site { overflow-x: clip; }
 .map-panel .search-box:focus { outline: none; border-color: var(--muted); }
 .map-panel .date-btn[aria-pressed="true"] { background: var(--surface-hover); color: var(--text); }
 .map-panel .date-btn .caret { font-size: 0.75rem; margin-left: 2px; }
-.map-panel .date-menu { margin: 6px 0 0 auto; padding: 6px 10px; width: fit-content; min-width: 180px; border: 1px solid var(--border); border-radius: 8px; }
+.map-panel .date-menu { margin: 6px 0 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; } /* full panel width, so it doesn't jump sideways as the button's text or the Exact dates boxes change */
 .map-panel .date-menu label { padding: 4px 0; font-size: 0.9rem; }
-.map-panel .date-custom { display: grid; gap: 6px; padding: 4px 0 2px 24px; }
-.map-panel .date-custom label { justify-content: space-between; gap: 8px; font-size: 0.85rem; color: var(--muted); }
-.map-panel .date-custom input { padding: 3px 6px; font: inherit; font-size: 0.85rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color-scheme: dark; width: 9.5rem; flex: none; } /* fixed width: in the panel's flex rows they otherwise shrink to nothing */
+.map-panel .date-custom { display: grid; gap: 6px; padding: 2px 0 4px; }
+.map-panel .date-custom label { justify-content: flex-start; gap: 8px; font-size: 0.85rem; color: var(--muted); }
+.map-panel .date-custom input { padding: 4px 6px; font: inherit; font-size: 0.85rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color-scheme: dark; width: 9.5rem; height: auto; flex: none; } /* fixed width: in the panel's flex rows they otherwise shrink to nothing; height: auto undoes the 16px checkbox size */
+.map-panel .date-years { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.map-panel .date-years button { padding: 4px 0; font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.map-panel .date-years button:hover { color: var(--text); background: var(--surface-hover); }
+.map-panel .date-years button[aria-pressed="true"] { color: var(--text); background: var(--surface-hover); border-color: var(--muted); }
+.map-panel .date-years button.anchor { border-color: var(--accent); }
+.map-panel .date-hint { margin: 4px 0 0; font-size: 0.8rem; color: var(--muted); }
+.map-panel .date-exact-btn { padding: 4px 0; font: inherit; font-size: 0.85rem; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.map-panel .date-exact-btn:hover { color: var(--text); }
+.map-panel .date-exact-btn[aria-expanded="true"] .caret { display: inline-block; transform: rotate(180deg); }
 .comp { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .comp-name { display: flex; gap: 4px; flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 3px 0; font: inherit; font-size: 0.88rem; line-height: 1.3; color: var(--text); cursor: pointer; }
 .comp-name:hover { color: var(--accent); }
