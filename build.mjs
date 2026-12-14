@@ -71,9 +71,10 @@ const facebookLink = `<a class="social" href="${esc(site.facebookUrl)}" target="
 const logo = '<img src="/static/logo-96.png" alt="" width="36" height="36">';
 
 const navLinks = [['/lookup', '<span class="nav-long">Address </span>Lookup'], ['/reports', 'Reports'], ['/resources', 'Resources'], ['/about', 'About']];
+const navHtml = (path) => `<nav>${navLinks.map(([href, label]) => `<a href="${href}"${path === href || path?.startsWith(`${href}/`) ? ' aria-current="page"' : ''}>${label}</a>`).join('')}${facebookLink}</nav>`;
 const siteHeader = (path) => `<header class="site-header">
   <a class="brand" href="/">${logo}<span>${esc(site.name)}</span></a>
-  <nav>${navLinks.map(([href, label]) => `<a href="${href}"${path === href || path?.startsWith(`${href}/`) ? ' aria-current="page"' : ''}>${label}</a>`).join('')}${facebookLink}</nav>
+  ${navHtml(path)}
 </header>`;
 
 const footer = `<footer class="site-footer">
@@ -255,8 +256,10 @@ const streetLabelsUrl = `/static/data/street-labels.json?v=${createHash('md5').u
 const civicLabels = JSON.stringify({ type: 'FeatureCollection', features: JSON.parse(readFileSync(join('src', 'static', 'data', 'civic-numbers.json'), 'utf8')).map(([t, x, y]) => ({ type: 'Feature', properties: { t }, geometry: { type: 'Point', coordinates: [x, y] } })) });
 const civicLabelsUrl = `/static/data/civic-labels.json?v=${createHash('md5').update(civicLabels).digest('hex').slice(0, 8)}`;
 
-// `infoLinks` in maps.json: site links under a map's Info text, e.g. the walking network page (mapgl.js adds them too)
-const infoLinks = (m) => (m.infoLinks || []).map((l) => `<p class="info-link"><a href="${esc(l.href)}">${esc(l.text)}</a></p>`).join('');
+// `infoLinks` in maps.json: site links under a map's Info text, e.g. the walking network page (mapgl.js adds them too),
+// then the same "report a correction" line on every map.
+const correctionLine = `<p class="info-link">Spotted something that looks off on this map? <a href="${esc(site.facebookUrl)}">Message me on Facebook</a>.</p>`;
+const infoLinks = (m) => (m.infoLinks || []).map((l) => `<p class="info-link"><a href="${esc(l.href)}">${esc(l.text)}</a></p>`).join('') + correctionLine;
 const mapPage = (m) => `${head({
   title: `${m.title} | ${site.name}`,
   description: m.description,
@@ -269,7 +272,7 @@ const mapPage = (m) => `${head({
   <a class="brand" href="/" title="All maps">${logo}<span class="brand-name">${esc(site.name)}</span></a>
   <span class="sep" aria-hidden="true">/</span>
   <h1>${titleHtml(m)}</h1>
-  <nav>${facebookLink}</nav>
+  ${navHtml()}
 </header>
 <div class="map-wrap">
   <div id="map" role="region" aria-label="${esc(m.title)} map"></div>
@@ -286,7 +289,7 @@ const mapPage = (m) => `${head({
   ${m.leaderboard ? '<div id="leaders-panel" class="map-panel map-panel--leaders" hidden></div>' : ''}
   ${m.submissions ? '<div id="submit-panel" class="map-panel map-panel--submit" hidden></div>' : ''}
 </div>
-<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, parcelMap: m.parcelMap || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, pickOne: m.pickOne || null, exclusive: m.exclusive || null, layerNotes: m.layerNotes || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl, civicLabels: civicLabelsUrl })};</script>
+<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, route: m.route || null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, parcelMap: m.parcelMap || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, facebookUrl: site.facebookUrl, pickOne: m.pickOne || null, exclusive: m.exclusive || null, layerNotes: m.layerNotes || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl, civicLabels: civicLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
 ${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}${m.parcelMap ? '<script src="/static/parcelmap.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
 </body>
@@ -305,7 +308,7 @@ const networkPage = () => `${head({
   <a class="brand" href="/" title="All maps">${logo}<span class="brand-name">${esc(site.name)}</span></a>
   <span class="sep" aria-hidden="true">/</span>
   <h1><a href="/walking">Walking</a> / Network</h1>
-  <nav>${facebookLink}</nav>
+  ${navHtml()}
 </header>
 <div class="map-wrap">
   <div id="map" role="region" aria-label="Walking network map"></div>
@@ -335,7 +338,7 @@ const galleryPage = (m) => `${head({
   <a class="brand" href="/" title="All maps">${logo}<span class="brand-name">${esc(site.name)}</span></a>
   <span class="sep" aria-hidden="true">/</span>
   <h1><a href="/${esc(m.slug)}" class="gallery-back">${titleHtml(m)}</a> / Gallery</h1>
-  <nav>${facebookLink}</nav>
+  ${navHtml()}
 </header>
 <main class="gallery">
   <div class="gallery-bar">

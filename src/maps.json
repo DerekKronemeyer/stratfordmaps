@@ -40,7 +40,6 @@
    "gallery": true,
    "festive": true,
    "season": { "layer": "Christmas {year} Locations" },
-   "infoLinks": [{ "href": "https://www.facebook.com/profile.php?id=61581360677578", "text": "Message me on Facebook" }],
    "leaderboard": { "votes": true, "title": "Most votes" }
   },
   {

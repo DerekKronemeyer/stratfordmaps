@@ -1226,7 +1226,8 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
     });
     const updated = data.updated ? new Date(data.updated).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', timeZone: 'America/Halifax' }) : ''; // month and year only, never the day
     // The map's description from uMap (links allowed), or the card text if uMap has none.
-    const links = (cfg.infoLinks || []).map((l) => `<p class="info-link"><a href="${esc(l.href)}">${esc(l.text)}</a></p>`).join(''); // maps.json infoLinks
+    const links = (cfg.infoLinks || []).map((l) => `<p class="info-link"><a href="${esc(l.href)}">${esc(l.text)}</a></p>`).join('') // maps.json infoLinks
+      + `<p class="info-link">Spotted something that looks off on this map? <a href="${esc(cfg.facebookUrl)}">Message me on Facebook</a>.</p>`; // on every map (build.mjs has the same line)
     document.getElementById('info-panel').innerHTML = `${richText(data.description || cfg.description)}${links}${updated ?`<p class="updated">Updated ${updated}</p>` : ''}`;
 
     // Leaderboard (`leaderboard` in maps.json, e.g. Wildlife's top contributors): the 10 people with the most features,

@@ -352,6 +352,8 @@ body.site { overflow-x: clip; }
   .site-header nav, .map-bar nav { gap: 14px; }
 }
 @media (max-width: 560px) { .nav-long { display: none; } }
+/* Map pages: the site links sit in the map bar on wide screens; narrower, the map title gets the room (Facebook stays). */
+@media (max-width: 900px) { .map-bar nav a:not(.social) { display: none; } }
 @media (max-width: 440px) { .site-header .brand span { display: none; } }
 
 /* Directions (route.js), inside the Walking Map key's Directions tab */
