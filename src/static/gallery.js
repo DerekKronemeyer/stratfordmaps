@@ -5,6 +5,16 @@
 // so you can vote for several favourites. Seasonal maps show only this season's layer (last season's off-season).
 (() => {
   const cfg = window.GALLERY_CONFIG;
+  // The vote counts this tab got back from its own votes in the last minute. GET /api/votes can be up to 15 s old
+  // (Cloudflare's cache), so a refresh right after voting would otherwise show a lower count than the one just seen.
+  const seenKey = (map) => `vote-counts:${map}`;
+  const readSeen = (map) => { try { return JSON.parse(sessionStorage.getItem(seenKey(map))) || {}; } catch { return {}; } };
+  const keepSeen = (map, id, n) => { try { sessionStorage.setItem(seenKey(map), JSON.stringify({ ...readSeen(map), [id]: [n, Date.now()] })); } catch {} };
+  const withSeen = (map, counts) => {
+    const out = { ...counts };
+    for (const [id, [n, t]] of Object.entries(readSeen(map))) if (Date.now() - t < 60e3 && n > (out[id] || 0)) out[id] = n;
+    return out;
+  };
   const grid = document.getElementById('gallery-grid'), status = document.getElementById('gallery-status'), seg = document.getElementById('gallery-sort');
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const season = cfg.season ? { ...window.SEASON, layer: cfg.season.layer.replace('{year}', window.SEASON.year) } : null;
@@ -64,6 +74,7 @@
       ]);
       if (!res.ok) throw Object.assign(new Error('vote'), { status: res.status });
       counts[id] = (await res.json()).count;
+      keepSeen(cfg.map, id, counts[id]);
       voted.add(id);
       ranks();
     } catch (err) { error = err; }
@@ -239,7 +250,7 @@ ${here && sort === 'nearest' ? `    <p class="gal-away">${away(metres(here, p.at
     fetch(cfg.data).then((r) => r.json()),
     fetch(`/api/votes?map=${encodeURIComponent(cfg.map)}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
   ]).then(([data, v]) => {
-    Object.assign(counts, v.counts || {});
+    Object.assign(counts, withSeen(cfg.map, v.counts || {}));
     let added = 0;
     places = data.layers.filter((l) => !season || l.name === season.layer).flatMap((l) => l.features)
       .filter((f) => f.properties.id && f.geometry?.type === 'Point')

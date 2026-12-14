@@ -2,6 +2,16 @@
 // Shareable links: ?layers=best,winter shows only those layers; &feature=<id> opens that feature.
 (function () {
   const cfg = window.MAP_CONFIG;
+  // The vote counts this tab got back from its own votes in the last minute. GET /api/votes can be up to 15 s old
+  // (Cloudflare's cache), so a refresh right after voting would otherwise show a lower count than the one just seen.
+  const seenKey = (map) => `vote-counts:${map}`;
+  const readSeen = (map) => { try { return JSON.parse(sessionStorage.getItem(seenKey(map))) || {}; } catch { return {}; } };
+  const keepSeen = (map, id, n) => { try { sessionStorage.setItem(seenKey(map), JSON.stringify({ ...readSeen(map), [id]: [n, Date.now()] })); } catch {} };
+  const withSeen = (map, counts) => {
+    const out = { ...counts };
+    for (const [id, [n, t]] of Object.entries(readSeen(map))) if (Date.now() - t < 60e3 && n > (out[id] || 0)) out[id] = n;
+    return out;
+  };
   const params = new URLSearchParams(location.search);
   const narrow = window.matchMedia('(max-width: 700px)').matches;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -109,7 +119,7 @@
   const season = cfg.season ? { ...window.SEASON, layer: cfg.season.layer.replace('{year}', window.SEASON.year) } : null;
   const votes = cfg.votes ? { counts: {}, voted: new Set(), sending: false, open: !season || season.open } : null;
   const votable = (l, p) => votes && p.id && (!season || l.name === season.layer);
-  if (votes) fetch(`/api/votes?map=${encodeURIComponent(cfg.votes)}`).then((r) => (r.ok ? r.json() : {})).then((c) => { votes.counts = c.counts || {}; votes.onChange?.(); }).catch(() => {});
+  if (votes) fetch(`/api/votes?map=${encodeURIComponent(cfg.votes)}`).then((r) => (r.ok ? r.json() : {})).then((c) => { votes.counts = withSeen(cfg.votes, c.counts || {}); votes.onChange?.(); }).catch(() => {});
   const voteWords = (n) => `${n} ${n === 1 ? 'vote' : 'votes'}`;
   const voteBox = (id) => {
     const el = document.createElement('div');
@@ -134,6 +144,7 @@
         ]);
         if (!res.ok) throw Object.assign(new Error('vote'), { status: res.status });
         votes.counts[id] = (await res.json()).count;
+        keepSeen(cfg.votes, id, votes.counts[id]);
         votes.voted.add(id);
         btn.classList.replace('sending', 'done');
         btn.disabled = true;

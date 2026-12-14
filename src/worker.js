@@ -26,6 +26,16 @@ const SUBMISSIONS = `CREATE TABLE IF NOT EXISTS submissions (
   bytes INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending'
 )`;
+// Running vote counts, one row per place per season (season 0 on maps without seasons), so showing the counts and adding a
+// vote read a row or two instead of the whole votes table (D1's free plan allows 5M rows read a day). votes keeps every vote
+// for the stats app.
+const VOTE_TOTALS = `CREATE TABLE IF NOT EXISTS vote_totals (
+  map TEXT NOT NULL,
+  season INTEGER NOT NULL,
+  feature TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (map, season, feature)
+)`;
 const SHARES = `CREATE TABLE IF NOT EXISTS shares (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
@@ -44,7 +54,18 @@ const SUBMIT_MAPS = ['christmas-lights'];
 const MAX_PENDING = 100, MAX_PENDING_BYTES = 1e9, MAX_UPLOAD_BYTES = 5e6, MAX_PENDING_PER_ADDRESS = 3;
 
 let ready; // the tables are created once per Worker instance, the first time they're needed
-const tables = (env) => (ready ||= env.DB.batch([env.DB.prepare(LOOKUPS), env.DB.prepare(VOTES), env.DB.prepare(SUBMISSIONS), env.DB.prepare(SHARES)]));
+const tables = (env) => (ready ||= (async () => {
+  await env.DB.batch([LOOKUPS, VOTES, VOTE_TOTALS, SUBMISSIONS, SHARES].map((sql) => env.DB.prepare(sql)));
+  // The first time vote_totals exists it's filled from the votes already cast (seasonal votes by the season they fell in).
+  // OR IGNORE: two instances starting at once both fill it, the second changes nothing.
+  if (await env.DB.prepare('SELECT 1 FROM vote_totals LIMIT 1').first()) return;
+  const seasonal = Object.keys(SEASONS).map(() => '?').join(', ');
+  await env.DB.prepare(`INSERT OR IGNORE INTO vote_totals (map, season, feature, count)
+    SELECT map, s, feature, COUNT(*) FROM (
+      SELECT map, feature, CASE WHEN map IN (${seasonal}) THEN CAST(strftime('%Y', at, '-4 hours') AS INTEGER) ELSE 0 END AS s,
+        map NOT IN (${seasonal}) OR strftime('%m-%d', at, '-4 hours') BETWEEN '12-01' AND '12-24' AS counted
+      FROM votes) WHERE counted GROUP BY map, s, feature`).bind(...Object.keys(SEASONS), ...Object.keys(SEASONS)).run();
+})());
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const bad = () => new Response('Bad request', { status: 400 });
@@ -73,8 +94,7 @@ const season = (env) => {
   const atl = new Date(now - 4 * 3600e3); // Atlantic Standard Time, which is what applies on Dec 1 and Dec 25
   const y = atl.getUTCFullYear(), m = atl.getUTCMonth();
   const year = m === 11 ? y : y - 1;
-  const iso = (t) => `${new Date(t).toISOString().slice(0, 19)}Z`; // the same text form as the votes table's `at`
-  return { year, open: m === 11 && atl.getUTCDate() <= 24, submitOpen: m === 11 && atl.getUTCDate() <= 20, from: iso(Date.UTC(year, 11, 1, 4)), to: iso(Date.UTC(year, 11, 25, 4)) };
+  return { year, open: m === 11 && atl.getUTCDate() <= 24, submitOpen: m === 11 && atl.getUTCDate() <= 20 };
 };
 
 // The place ids votes can go to, read from the map's own data file so votes only go to places that are on the map.
@@ -87,12 +107,11 @@ const placeIds = async (request, env, map, anySeason = false) => {
   return new Set(data.layers.filter((l) => !layer || l.name === layer).flatMap((l) => l.features).map((f) => f.properties?.id).filter(Boolean));
 };
 
-// Votes counted for a map: this season's on a seasonal map (as SQL + its bind values), all of them otherwise.
-const voteWindow = (env, map) => {
-  if (!SEASONS[map]) return ['', []];
-  const s = season(env);
-  return [' AND at >= ? AND at < ?', [s.from, s.to]];
-};
+// The vote_totals season votes on a map count toward: this season's on a seasonal map, 0 otherwise.
+const voteSeason = (env, map) => (SEASONS[map] ? season(env).year : 0);
+// GET /api/votes answers are kept this long in Cloudflare's cache, so most page loads don't touch D1 at all. Someone who
+// votes sees their own count straight away (it comes back from the vote), and the page keeps it over a refresh.
+const COUNTS_CACHE_SECONDS = 15;
 
 const vote = async (request, env) => {
   let body;
@@ -102,23 +121,29 @@ const vote = async (request, env) => {
   if (SEASONS[map] && !season(env).open) return refuse('closed', 403);
   if (!(await placeIds(request, env, map)).has(feature)) return bad();
   await Promise.all([tables(env), new Promise((r) => setTimeout(r, VOTE_WAIT_MS))]);
-  await env.DB.prepare('INSERT INTO votes (map, feature) VALUES (?, ?)').bind(map, feature).run();
-  const [when, args] = voteWindow(env, map);
-  const { count } = await env.DB.prepare(`SELECT COUNT(*) AS count FROM votes WHERE map = ? AND feature = ?${when}`).bind(map, feature, ...args).first();
-  return json({ count });
+  const [, total] = await env.DB.batch([
+    env.DB.prepare('INSERT INTO votes (map, feature) VALUES (?, ?)').bind(map, feature),
+    env.DB.prepare(`INSERT INTO vote_totals (map, season, feature, count) VALUES (?, ?, ?, 1)
+      ON CONFLICT (map, season, feature) DO UPDATE SET count = count + 1 RETURNING count`).bind(map, voteSeason(env, map), feature),
+  ]);
+  return json({ count: total.results[0].count });
 };
 
 // GET /api/votes?map=<slug>: { counts: { id: n }, season: 2026, open: true } (season and open only on seasonal maps).
-const voteCounts = async (url, env) => {
+const voteCounts = async (url, env, ctx) => {
   const map = url.searchParams.get('map') || '';
   if (!VOTE_MAPS.includes(map)) return bad();
+  const cache = typeof caches === 'undefined' ? null : caches.default; // no cache on the local dev server
+  const key = new Request(`${url.origin}/api/votes?map=${encodeURIComponent(map)}`);
+  const hit = await cache?.match(key);
+  if (hit) return json(await hit.json());
   await tables(env);
-  const [when, args] = voteWindow(env, map);
-  const { results } = await env.DB.prepare(`SELECT feature, COUNT(*) AS count FROM votes WHERE map = ?${when} GROUP BY feature`).bind(map, ...args).all();
+  const { results } = await env.DB.prepare('SELECT feature, count FROM vote_totals WHERE map = ? AND season = ?').bind(map, voteSeason(env, map)).all();
   const counts = Object.fromEntries(results.map((r) => [r.feature, r.count]));
-  if (!SEASONS[map]) return json({ counts });
-  const { year, open } = season(env);
-  return json({ counts, season: year, open });
+  const body = SEASONS[map] ? { counts, season: season(env).year, open: season(env).open } : { counts };
+  const keep = new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${COUNTS_CACHE_SECONDS}` } });
+  if (cache) ctx.waitUntil(cache.put(key, keep));
+  return json(body);
 };
 
 // "12 Keppoch Road" -> "12-keppoch-road", the id a place gets on the map.
@@ -254,7 +279,7 @@ const routes = {
   '/api/lookup': { POST: (request, env) => logLookup(request, env) },
   '/api/vote': { POST: (request, env) => vote(request, env) },
   '/api/share': { POST: (request, env) => logShare(request, env) },
-  '/api/votes': { GET: (request, env, url) => voteCounts(url, env) },
+  '/api/votes': { GET: (request, env, url, ctx) => voteCounts(url, env, ctx) },
   '/api/submit': { POST: (request, env) => submit(request, env) },
   '/api/submissions': { GET: admin(listSubmissions) },
   '/api/submissions/photo': { GET: admin(submissionPhoto) },
@@ -262,12 +287,12 @@ const routes = {
 };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const route = routes[url.pathname];
     if (route) {
       if (!route[request.method]) return new Response('Method not allowed', { status: 405 });
-      try { return await route[request.method](request, env, url); } catch { ready = undefined; return new Response('Error', { status: 500 }); }
+      try { return await route[request.method](request, env, url, ctx); } catch { ready = undefined; return new Response('Error', { status: 500 }); }
     }
     if (SHARE_PAGES[url.pathname] && request.method === 'GET') {
       try { return await sharePage(request, env, url); } catch { return env.ASSETS.fetch(request); }
