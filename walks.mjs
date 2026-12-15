@@ -112,7 +112,8 @@ export function bestWalkStats(data, opt, flowDir) {
   for (const pin of data.layers.filter((l) => l.name === opt.pins).flatMap((l) => l.features)) {
     const name = pin.properties.name;
     const lines = segs.filter((f) => String(f.properties._best_walks || '').split('; ').includes(name))
-      .flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates));
+      .flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates))
+      .filter((l) => l.length > 1); // an empty or one-point line (a slip in uMap) must not stop the site build
     if (!lines.length) continue;
     const s = walkStats(lines, pin.geometry.coordinates, height), m = s.roundTrip ?? s.total;
     out[name] = { km: +(m / 1000).toFixed(1), roundTrip: s.roundTrip != null, minutes: Math.max(5, Math.round(m / 1000 / KMH * 60 / 5) * 5), climb: s.climb, low: s.low, high: s.high };
