@@ -236,6 +236,14 @@
   };
 
   fetch(cfg.data).then((r) => r.json()).then((data) => {
+    // Best Walks (`bestWalks` in maps.json, the Walking map): a Best Walks pin's walk is the route segments whose hidden
+    // _best_walks field names that pin ("; " between walks). Clicking the pin lights up only that walk; its length, time
+    // and elevation come worked out from build.mjs (walks.mjs).
+    const bestWalks = new Map(); // pin name -> { features, stats }
+    if (cfg.bestWalks?.stats) {
+      const segs = data.layers.filter((l) => l.name === cfg.bestWalks.routes).flatMap((l) => l.features);
+      for (const [name, stats] of Object.entries(cfg.bestWalks.stats)) bestWalks.set(name, { stats, features: segs.filter((f) => String(f.properties._best_walks || '').split('; ').includes(name)) });
+    }
     // Drop empty shapes (a stray click with uMap's line tool saves one), so they can't change a layer's Map key sample.
     for (const l of data.layers) l.features = l.features.filter((f) => f.geometry && allCoords(f.geometry.coordinates).length);
     // `insetOutlines`: which side of each area's outline is inside (from the outer ring's winding), for line-offset.
@@ -849,6 +857,17 @@
         popup.getElement().querySelector('.maplibregl-popup-content').prepend(back);
       });
     }
+    // A Best Walk's segments, drawn on top in its pin's colour while its popup is open.
+    function showWalk(walk, color, owner) {
+      if (!map.getSource('best-walk')) {
+        map.addSource('best-walk', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        map.addLayer({ id: 'best-walk-casing', type: 'line', source: 'best-walk', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': widthAt(7) } });
+        map.addLayer({ id: 'best-walk', type: 'line', source: 'best-walk', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': widthAt(4) } });
+      }
+      map.setPaintProperty('best-walk', 'line-color', color);
+      map.getSource('best-walk').setData({ type: 'FeatureCollection', features: walk.features });
+      owner.on('close', () => { if (popup === owner || !popup?.isOpen()) map.getSource('best-walk').setData({ type: 'FeatureCollection', features: [] }); });
+    }
     function showPopup(l, f, at) {
       const p = f.properties;
       if (!hasContent(l, p)) return;
@@ -861,12 +880,26 @@
         const note = isDone(p) ? (doneParts < parts.length ? 'This section is completed' : 'Completed') : doneParts ? 'Part of this project is completed' : '';
         status = `<p class="status"><strong>${esc(done.status.replace('{layer}', l.name))}</strong>${note ? ` · ${note}` : ''}</p>`;
       }
-      const rows = extraFields(l, p).map((k) => `<tr><th>${esc(k)}</th><td>${valueHtml(String(p[k]))}</td></tr>`).join('');
+      const walk = cfg.bestWalks && l.name === cfg.bestWalks.pins ? bestWalks.get(p.name) : null;
+      let rows = extraFields(l, p).filter((k) => !(walk && ['Difficulty', 'Highlights'].includes(k))).map((k) => `<tr><th>${esc(k)}</th><td>${valueHtml(String(p[k]))}</td></tr>`).join('');
+      let highlights = '';
+      if (walk) { // Best Walk pins: the walk's facts in a fixed order, then its Highlights (one per line in uMap) as a list
+        const s = walk.stats, row = (k, v) => (v ? `<tr><th>${k}</th><td>${esc(v)}</td></tr>` : '');
+        rows = row('Length', `${s.km} km${s.roundTrip ? ' round trip' : ' of trails'}`) + row('Time', `About ${s.minutes} minutes`)
+          + row('Elevation change', s.climb == null ? '' : `${s.climb} m`)
+          + row('Difficulty', p.Difficulty) + rows;
+        const items = String(p.Highlights || '').split('\n').map((x) => x.trim()).filter(Boolean);
+        if (items.length) highlights = `<p class="walk-head">Highlights</p><ul class="walk-highlights">${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+      }
       popup?.remove();
       popup = new maplibregl.Popup({ maxWidth: '340px', focusAfterOpen: false, offset: f.geometry.type === 'Point' && l.pins ? PIN_OFFSET : 8 })
         .setLngLat(at)
-        .setHTML(`${p.name ? `<h3>${esc(p.name).replace(/\n/g, '<br>')}</h3>` : ''}${status}${rows ? `<table>${rows}</table>` : ''}${p.description ? richText(p.description) : ''}${cfg.layerNotes?.[l.name] ? `<p class="popup-note">${esc(cfg.layerNotes[l.name])}</p>` : ''}`) // maps.json layerNotes: fixed note under every popup of a layer
+        .setHTML(`${p.name ? `<h3>${esc(p.name).replace(/\n/g, '<br>')}</h3>` : ''}${status}${rows ? `<table>${rows}</table>` : ''}${highlights}${p.description ? richText(p.description) : ''}${cfg.layerNotes?.[l.name] ? `<p class="popup-note">${esc(cfg.layerNotes[l.name])}</p>` : ''}`) // maps.json layerNotes: fixed note under every popup of a layer
         .addTo(map);
+      if (walk) showWalk(walk, l.color, popup);
+      // A pin's name label hides while its own popup is open (the popup has the name).
+      const pinEl = (markers[l.key] || []).find((m) => m.f === f)?.mk.getElement();
+      if (pinEl) { pinEl.classList.add('popup-open'); popup.on('close', () => pinEl.classList.remove('popup-open')); }
       const box = popup.getElement();
       if (votable(l, p)) box.querySelector('.maplibregl-popup-content').append(voteBox(p.id));
       if (votes && p.id) { // Share to the right of the vote button (on its own for a past season's place)
@@ -899,6 +932,60 @@
       const place = () => {
         if (popup !== shown || !shown.isOpen()) return;
         const map0 = map.getContainer(), h = box.offsetHeight + 24, w = box.offsetWidth;
+        // Best Walk pins: the map fits the whole walk with the popup beside it. Each place the popup could open (below,
+        // above, either side, leaning left or right) is tried: the walk is fitted into the room the popup leaves, and the
+        // one that covers none of the walk, stays on screen and shows the walk biggest wins. Phones try above and below only.
+        // If none of them clears the walk, or the sheet below shows the walk bigger (a pin inside a loop, a phone's popup
+        // nearly as wide as the screen), the popup becomes a sheet along the bottom of the map and the walk is fitted beside it.
+        if (walk) {
+          // Points every ~10 m along the walk, so a long straight side counts as under the popup too, not just its corners.
+          const along = (line) => line.flatMap((c, i) => {
+            if (!i) return [c];
+            const [a, b] = [line[i - 1], c], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.0001);
+            return Array.from({ length: n }, (_, k) => [a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n]);
+          });
+          const walkPts = walk.features.flatMap((x) => (x.geometry.type === 'LineString' ? [x.geometry.coordinates] : x.geometry.coordinates).flatMap(along));
+          const pts = [at, ...walkPts];
+          const xs = pts.map((c) => c[0]), ys = pts.map((c) => c[1]);
+          const bounds = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
+          const W = map0.clientWidth, H = map0.clientHeight, room = (n, of) => Math.max(40, Math.min(n, of - 120)); // the walk gets 120 px or more
+          // The tries move the map instantly (nothing is drawn until the next frame); it goes back and then glides to the winner.
+          const start = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+          // Clear of the map's edges: the zoom and layer buttons down the right side, and the pin's own height at the top.
+          const edge = { top: 60, bottom: 40, left: 40, right: 76 };
+          const tries = [['top', ''], ['top', '-left'], ['top', '-right'], ['bottom', ''], ['bottom', '-left'], ['bottom', '-right'], ...(narrow ? [] : [['left', ''], ['right', '']])];
+          const test = ([side, hz]) => {
+            const pad = { ...edge };
+            if (side === 'top') pad.bottom = room(h + 16, H); else if (side === 'bottom') pad.top = room(h + 52, H); // + the pin's height
+            else if (side === 'right') pad.left = room(w + 30, W); else pad.right = room(w + 30, W);
+            if (hz === '-left') pad.right = room(w, W); else if (hz === '-right') pad.left = room(w, W); // the popup hangs off that side
+            const cam = map.cameraForBounds(bounds, { padding: pad, maxZoom: 17 });
+            if (!cam) return null;
+            map.jumpTo(cam);
+            const pt = map.project(at);
+            const x0 = hz === '-left' || side === 'left' ? pt.x : hz === '-right' || side === 'right' ? pt.x - w : pt.x - w / 2;
+            const y0 = side === 'top' ? pt.y : side === 'bottom' ? pt.y - h - 36 : pt.y - h / 2;
+            // The trail right at the pin (15 px) doesn't count: the popup's tip touches the pin anyway, and most pins sit on the trail.
+            const under = pts.slice(1).map((c) => map.project(c)).filter((q) => Math.hypot(q.x - pt.x, q.y - pt.y) > 15 && q.x > x0 - 6 && q.x < x0 + w + 6 && q.y > y0 - 6 && q.y < y0 + h + 6).length;
+            const off = Math.max(0, -x0) + Math.max(0, x0 + w - W) + Math.max(0, -y0) + Math.max(0, y0 + h - H);
+            return { side, hz, cam, clear: !under && off < 1, score: under * 1000 + off * 10 - cam.zoom };
+          };
+          const best = tries.map(test).filter(Boolean).filter((t) => t.clear).sort((a, b) => a.score - b.score)[0];
+          // The sheet: the walk above it, or (wide screens) beside it, whichever shows the walk bigger.
+          const sheet = shown.getElement();
+          sheet.classList.add('walk-sheet');
+          const sh = sheet.offsetHeight + 48, sw = sheet.offsetWidth + 24; // it sits bottom left, above the map credits button
+          const sheetCam = [{ ...edge, bottom: room(sh, H) }, ...(narrow ? [] : [{ ...edge, left: room(sw, W) }])]
+            .map((padding) => map.cameraForBounds(bounds, { padding, maxZoom: 17 })).filter(Boolean).sort((a, b) => b.zoom - a.zoom)[0];
+          let goal = sheetCam || null;
+          // A popup beside the pin wins unless the sheet shows the walk clearly bigger (more than half a zoom level).
+          if (best && (!sheetCam || best.cam.zoom >= sheetCam.zoom - 0.5)) { sheet.classList.remove('walk-sheet'); goal = best.cam; shown.options.anchor = best.side + best.hz; }
+          map.jumpTo(start);
+          if (goal) map.easeTo(goal); // the same eased zoom as zooming to a feature elsewhere (e.g. Electoral Boundaries)
+          shown.setLngLat(at);
+          box.style.visibility = '';
+          return;
+        }
         let pt = map.project(at);
         if (h > pt.y && h > map0.clientHeight - pt.y) { map.panBy([0, -Math.min(h - pt.y + 8, map0.clientHeight - pt.y - 40)], { duration: 0 }); pt = map.project(at); }
         const vert = h <= pt.y ? 'bottom' : 'top';

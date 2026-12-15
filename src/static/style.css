@@ -280,6 +280,9 @@ body.site { overflow-x: clip; }
 .maplibregl-popup-content table { border-collapse: collapse; margin: 0 0 8px; font-size: 0.85rem; }
 .maplibregl-popup-content th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 12px 2px 0; vertical-align: top; white-space: nowrap; }
 .maplibregl-popup-content td { padding: 2px 0; overflow-wrap: anywhere; }
+/* Best Walk pins: a small heading and list under the facts table */
+.maplibregl-popup-content p.walk-head { margin: 0 0 2px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.maplibregl-popup-content ul.walk-highlights { margin: 0; font-size: 0.85rem; color: var(--text); }
 .maplibregl-popup-close-button { color: var(--muted); font-size: 1.3rem; padding: 2px 8px; }
 .maplibregl-popup-close-button:hover { background: none; color: var(--text); }
 .maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: var(--bg); }
@@ -711,3 +714,7 @@ body.gv-open { overflow: hidden; }
 .rate-chart .gap { stroke: var(--bg); stroke-width: 2; }
 .rate-chart .band-name { fill: var(--text); font-size: 13px; }
 .rate-tip { position: absolute; z-index: 5; pointer-events: none; white-space: nowrap; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.88rem; line-height: 1.4; }
+.pin.popup-open .pin-label { display: none; } /* its popup shows the name */
+/* A Best Walk popup that can't sit beside its walk (phones) becomes a sheet along the bottom of the map (mapgl.js) */
+.maplibregl-popup.walk-sheet { transform: none !important; top: auto !important; left: 8px !important; right: 8px; bottom: 40px; max-width: 420px !important; } /* 40px: clear of the map credits button */
+.maplibregl-popup.walk-sheet .maplibregl-popup-tip { display: none; }
