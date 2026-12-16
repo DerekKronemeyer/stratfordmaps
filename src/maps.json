@@ -71,8 +71,18 @@
    },
    "views": [
     { "key": "map", "label": "Map", "layers": "all" },
-    { "key": "navigation", "label": "Navigation", "layers": [], "locked": ["Walking Routes"], "muted": ["Walking Routes"], "tool": "route" }
+    { "key": "navigation", "label": "Navigation", "layers": [], "locked": ["Walking Routes"], "muted": ["Walking Routes"], "tool": "route" },
+    { "key": "heatmap", "label": "Heatmap", "layers": [], "tool": "walkheat" }
    ],
+   "walkHeatmap": {
+    "skipResources": ["EV Chargers"],
+    "lead": "Shows how much is within a 15 minute walk of each part of town, using the same routes and walking times as Navigation. Places closer to you count for more. Tick the layers that matter to you.",
+    "notes": [
+     "Parks counts each park, with bigger parks counting for more. Bus routes counts each route once, at its nearest stop. Trails counts how much trail you can reach. Community resources leaves out EV chargers.",
+     "Only lots with a building on them are shaded, so parks, fields and woods stay clear.",
+     "If you notice anything strange or any gaps, let me know."
+    ]
+   },
    "bestWalks": { "pins": "Best Walks in Stratford", "routes": "Walking Routes" },
    "route": { "network": "/static/data/walking-network.json", "addresses": "/static/data/lookup.json", "elevation": "/static/flow/2m" },
    "thumb": "/static/thumbs/walking.jpg"
@@ -104,16 +114,27 @@
    "umap": "streets_4",
    "skipLayers": ["Province roads to check"],
    "dataOnlyLayers": ["Roads"],
-   "pickOne": ["all-streets", "street-type", "paved", "suffix"],
+   "pickOne": ["all-streets", "paved", "street-type", "traffic", "suffix"],
+   "streetsTraffic": {
+    "below": "Street Type",
+    "exits": [
+     { "name": "Hillsborough Bridge", "road": "Trans Canada Highway", "at": [-63.10571, 46.2371] },
+     { "name": "Bunbury Road", "road": "Bunbury Road", "at": [-63.07596, 46.23398] },
+     { "name": "TCH east", "road": "Trans Canada Highway", "at": [-63.03525, 46.21598] },
+     { "name": "Georgetown Road east", "road": "Georgetown Road", "at": [-63.05403, 46.19918] }
+    ],
+    "inTown": { "name": "TCH, Kinlock and Jubilee", "at": [-63.08609, 46.22198] }
+   },
+   "layerNotes": { "Traffic": "Traffic is a model, not a count. Every home in town drives to each way out of town (the bridge, Bunbury Road, TCH east and Georgetown Road) and to the TCH, Kinlock and Jubilee intersection by the quickest route, and each way out counts by the Province's traffic count on that road. It assumes everyone takes the quickest route and leaves out other trips around town." },
    "fieldLayers": [
-    { "name": "All Streets", "key": "all-streets", "from": "Roads", "color": "#0288D1", "weight": 5.5, "show": true },
-    { "name": "Street Type", "key": "street-type", "from": "Roads", "field": "Type", "color": "#558B2F", "weight": 5.3,
-      "values": { "Private": ["#F57C00", 5.7], "Commercial": ["#673AB7", 6], "Arterial": ["#BDBDBD", 6.8], "Highway": ["#757575", 7] } },
-    { "name": "Paved", "key": "paved", "from": "Roads", "field": "Paved", "color": "#558B2F", "weight": 6.2, "values": { "false": ["#E65100", 5.8] } },
     { "name": "Suffix", "key": "suffix", "from": "Roads", "field": "Suffix", "color": "#4E342E", "weight": 5.1,
       "values": { "Court": ["#F9A825", 5.1], "Road": ["#0288D1", 7], "Crescent": ["#558B2F", 7.2], "Lane": ["#006064", 4.9], "Avenue": ["#F57C00", 6.4], "Close": ["#795548", 6.4],
         "Heights": ["#FFD600", 6.4], "Way": ["#01579B", 6.2], "Terrace": ["#0F9D58", 6.6], "Landing": ["#673AB7", 6.2], "Street": ["#097138", 6.4], "Row": ["#C2185B", 6.6],
-        "Boulevard": ["#0097A7", 7.4], "Place": ["#FBC02D", 6], "Highway": ["#9C27B0", 7], "Gate": ["#817717", 5.5] } }
+        "Boulevard": ["#0097A7", 7.4], "Place": ["#FBC02D", 6], "Highway": ["#9C27B0", 7], "Gate": ["#817717", 5.5] } },
+    { "name": "Street Type", "key": "street-type", "from": "Roads", "field": "Type", "color": "#558B2F", "weight": 5.3,
+      "values": { "Private": ["#F57C00", 5.7], "Commercial": ["#673AB7", 6], "Arterial": ["#BDBDBD", 6.8], "Highway": ["#757575", 7] } },
+    { "name": "Paved", "key": "paved", "from": "Roads", "field": "Paved", "color": "#558B2F", "weight": 6.2, "values": { "false": ["#E65100", 5.8] } },
+    { "name": "All Streets", "key": "all-streets", "from": "Roads", "color": "#0288D1", "weight": 5.5, "show": true }
    ],
    "thumb": "/static/thumbs/streets.jpg"
   },

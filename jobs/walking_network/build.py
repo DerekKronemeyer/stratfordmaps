@@ -12,7 +12,7 @@ import json, math, collections, hashlib, sys
 from pathlib import Path
 import shapely
 from shapely.geometry import shape, Point, LineString, Polygon
-from shapely.ops import substring, unary_union, polygonize
+from shapely.ops import substring, unary_union, polygonize, nearest_points
 from shapely.strtree import STRtree
 
 HERE = Path(__file__).resolve().parent
@@ -165,8 +165,11 @@ for i, L in enumerate(roads):
         continue  # a closed loop (roundabout, circle) has no loose ends
     for at in (0, -1):
         end = Point(cs[at])
-        near = [(rg[j].distance(end), j) for j in rt.query(end.buffer(JOIN_ROADROAD_M)) if j != i]
-        near = [x for x in near if x[0] < JOIN_ROADROAD_M]
+        # within JOIN_ROADROAD_M, or anywhere the two road surfaces already touch: a driveway drawn from the edge of the
+        # pavement would otherwise meet the road through a neck too narrow to walk round (Hopeton Road, Derek 2026-12-16)
+        reach = lambda j: max(JOIN_ROADROAD_M, L['w'] + roads[j]['w'])
+        near = [(rg[j].distance(end), j) for j in rt.query(end.buffer(JOIN_ROADROAD_M + 2 * SIDE_OFFSET[True])) if j != i]
+        near = [x for x in near if x[0] < reach(x[1])]
         if not near:
             continue
         d, j = min(near)
@@ -411,6 +414,13 @@ def landing(p, nx, ny, reach):
             for q in (xx.geoms if hasattr(xx, 'geoms') else [xx]):
                 if q.geom_type == 'Point' and (kind not in best or q.distance(p) < best[kind][0]):
                     best[kind] = (q.distance(p), kind, j, q)
+    if not best:  # a rounding miss (the line just touching the corner of an edge, a driveway off Hopeton Road, Derek 2026-12-16): the nearest edge within 5 cm of the line
+        for kind, geoms, tree in (('side', side_geoms, side_tree), ('route', route_geoms, route_tree)):
+            for j in tree.query(ray.buffer(0.05)):
+                if geoms[j].distance(ray) < 0.05:
+                    q = nearest_points(geoms[j], ray)[0]
+                    if kind not in best or q.distance(p) < best[kind][0]:
+                        best[kind] = (q.distance(p), kind, j, q)
     return best.get('route') or best.get('side')
 
 
@@ -678,31 +688,37 @@ road_lines = [[2 if L['highway'] else 1 if L['busy'] else 0, [c for xy in L['geo
 
 # ---- graph + output -----------------------------------------------------------------------------------------------------
 nodes, node_xy = [], []
-node_grid = collections.defaultdict(list)
-def node(c):
-    # Points within 25 cm are one node (rounding to a grid split points that sat a hair apart either side of a grid line).
-    # node_grid holds (point, node) pairs: a node can answer for more than one point (see alias below).
+# Piece ends within 25 cm of each other are one node, chained: a whole bunch of ends counts as one junction whatever order
+# the pieces come in. (Matching each end to the first node near it, in turn, split a tight bunch in two, 25 cm apart and
+# not joined: the crosswalk over Bunbury Road east of the Rink, Derek 2026-12-16.)
+ends = [c for _, _, g in pieces for c in (g.coords[0], g.coords[-1])]
+up = list(range(len(ends)))
+def top(x):
+    while up[x] != x:
+        up[x] = up[up[x]]; x = up[x]
+    return x
+end_grid = collections.defaultdict(list)
+for i, c in enumerate(ends):
     key = (int(c[0] // 1), int(c[1] // 1))
     for gx in (key[0] - 1, key[0], key[0] + 1):
         for gy in (key[1] - 1, key[1], key[1] + 1):
-            for (px, py), k in node_grid[(gx, gy)]:
-                if abs(px - c[0]) < 0.25 and abs(py - c[1]) < 0.25:
-                    return k
-    node_grid[key].append((c, len(nodes))); node_xy.append(c); nodes.append(to_ll(*c))
-    return len(nodes) - 1
-
-
-def alias(c, k):
-    # a tiny piece that collapsed into node k: its other end is node k too, so what touches that end still joins up
-    node_grid[(int(c[0] // 1), int(c[1] // 1))].append((c, k))
+            for j in end_grid[(gx, gy)]:
+                if abs(ends[j][0] - c[0]) < 0.25 and abs(ends[j][1] - c[1]) < 0.25:
+                    up[top(i)] = top(j)
+    end_grid[key].append(i)
+node_of = {}
+def node(i):
+    r = top(i)
+    if r not in node_of:
+        node_of[r] = len(nodes); node_xy.append(ends[r]); nodes.append(to_ll(*ends[r]))
+    return node_of[r]
 
 edges, edge_geoms = [], []
-for flags, nm, g in pieces:
+for k, (flags, nm, g) in enumerate(pieces):
     cs = list(g.coords)
-    a, b = node(cs[0]), node(cs[-1])
+    a, b = node(2 * k), node(2 * k + 1)
     if a == b and g.length < 0.5:
-        alias(cs[0], a); alias(cs[-1], a)
-        continue
+        continue  # a tiny piece inside one junction
     mid = [c for xy in cs[1:-1] for c in to_ll(*xy)]
     edges.append([a, b, flags, name_ix(nm), round(g.length, 1), mid])
     edge_geoms.append(g)

@@ -4,7 +4,9 @@
 # are left out (parking lots and lanes aren't streets people's trips are counted on). A shared point is added wherever two
 # roads cross or a road ends within 6 m of another, each road keeping its street name. The browser treats points within
 # ~1 m as the same junction and routes trips over the network.
-# Writes stratfordmaps/src/static/data/housing-density-streets.json: {"names": [...], "edges": [[name index, [[lng,lat],...]], ...], "town": [[lng,lat],...]}.
+# Writes stratfordmaps/src/static/data/housing-density-streets.json: {"names": [...], "types": [...], "edges": [[name index,
+# [[lng,lat],...], type index], ...], "town": [[lng,lat],...]}. The type is the road's Type in Roads (Residential, Arterial...;
+# '' for the short joins), so trips can prefer main roads (src/static/trafficcore.js).
 import json, collections
 from pathlib import Path
 from shapely.geometry import shape, Point
@@ -23,8 +25,8 @@ for f in ROADS:
     g = shape(f['geometry']).intersection(AREA)
     for p in (g.geoms if hasattr(g, 'geoms') else [g]):
         if p.geom_type == 'LineString' and p.length > 0:
-            roads.append([(f['properties'].get('name') or '').strip(), p])
-lines = [p for _, p in roads]
+            roads.append([(f['properties'].get('name') or '').strip(), p, (f['properties'].get('Type') or '').strip()])
+lines = [p for _, p, _ in roads]
 tree = STRtree(lines)
 inserts = collections.defaultdict(list)  # line index -> distances along it (degrees) to add a junction point
 joins = []  # short unnamed links from a dead end to the road it nearly reaches
@@ -61,21 +63,23 @@ def with_points(p, ds):
     return out
 
 
-names, edges = [], []
-for i, (name, p) in enumerate(roads):
+names, types, edges = [], [''], []
+for i, (name, p, typ) in enumerate(roads):
     if name not in names:
         names.append(name)
-    edges.append([names.index(name), [[round(x, 6), round(y, 6)] for x, y in with_points(p, inserts[i])]])
+    if typ not in types:
+        types.append(typ)
+    edges.append([names.index(name), [[round(x, 6), round(y, 6)] for x, y in with_points(p, inserts[i])], types.index(typ)])
 if '' not in names:
     names.append('')
-edges += [[names.index(''), [[round(x, 6), round(y, 6)] for x, y in j]] for j in joins]
+edges += [[names.index(''), [[round(x, 6), round(y, 6)] for x, y in j], 0] for j in joins]
 town = shape(json.load(open(HERE / 'town_boundary.geojson'))).simplify(5 / 77000)
 town_ring = [[round(x, 5), round(y, 5)] for x, y in town.exterior.coords]  # for "that spot is outside Stratford"
-OUT.write_text(json.dumps({'names': names, 'edges': edges, 'town': town_ring}, separators=(',', ':')), encoding='utf-8')
+OUT.write_text(json.dumps({'names': names, 'types': types, 'edges': edges, 'town': town_ring}, separators=(',', ':')), encoding='utf-8')
 
 key = lambda c: (round(c[0], 5), round(c[1], 5))  # ~1 m, the same as the browser
 adj = collections.defaultdict(set)
-for _, cs in edges:
+for _, cs, _ in edges:
     for a, b in zip(cs, cs[1:]):
         adj[key(a)].add(key(b)); adj[key(b)].add(key(a))
 seen, comps = set(), []

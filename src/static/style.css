@@ -734,3 +734,7 @@ body.gv-open { overflow: hidden; }
 /* A Best Walk popup that can't sit beside its walk (phones) becomes a sheet along the bottom of the map (mapgl.js) */
 .maplibregl-popup.walk-sheet { transform: none !important; top: auto !important; left: 8px !important; right: 8px; bottom: 40px; max-width: 420px !important; } /* 40px: clear of the map credits button */
 .maplibregl-popup.walk-sheet .maplibregl-popup-tip { display: none; }
+.map-panel .walk-heat { margin-top: 12px; }
+.map-panel .walk-heat fieldset { margin: 4px 0 10px; }
+.map-panel .wh-scale { height: 10px; border-radius: 5px; }
+.map-panel .wh-ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.8rem; color: var(--muted); }

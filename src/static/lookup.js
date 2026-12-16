@@ -134,35 +134,13 @@
   };
 
   // ---------- Nearest by walking (walkcore.js, the same routing as the Walking map's Navigation) ----------
-  // Bus stops come from lookup.json, parks and playgrounds from the Parks map. A park is reached at one of its entrances
-  // (the Parks map's Park Entrances within 30 m of it), or at its edge when it has none. The nearest, its distance and walking
-  // time all come from Navigation with its usual settings, so they match the Walk there link.
+  // Bus stops come from lookup.json, parks and playgrounds from the Parks map (walkcore.js places()). The nearest, its
+  // distance and walking time all come from Navigation with its usual settings, so they match the Walk there link.
   let walk = null;
-  const llOf = ([lng, lat]) => ({ lng, lat });
   const walkReady = () => (walk ||= (async () => {
     const core = window.WalkCore(window.WALK_ROUTE); // the Walking map's Navigation settings (maps.json)
     const [, parksMap] = await Promise.all([core.load(), fetch('/static/data/parks.json').then((r) => r.json())]);
-    const layer = (n) => parksMap.layers.find((l) => l.name === n)?.features || [];
-    const nameOf = (f) => (f.properties.name || '').split('\n')[0].replace(/\s*\+\s*$/, '').trim();
-    const place = (name, ll, extra = {}) => { const s = core.snap(ll); return s && s.d <= core.SNAP_MAX ? { name, ll, s, ...extra } : null; };
-    const bus = data.busStops.map((b) => place(b.name, { lng: b.lon, lat: b.lat }, { routes: b.routes })).filter(Boolean);
-    const playgrounds = layer('Playgrounds').filter(nameOf).map((f) => place(nameOf(f), llOf(f.geometry.coordinates))).filter(Boolean);
-    // Park entrances and outlines in local metres, to match entrances to parks.
-    const m = (ll) => core.toM([ll.lng, ll.lat]);
-    const entrances = layer('Park Entrances').filter((f) => f.geometry.type === 'Point').map((f) => llOf(f.geometry.coordinates));
-    const segDist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
-    const rings = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).flatMap((p) => p.map((r) => r.map((c) => core.toM(c))));
-    const near = (p, rs) => Math.min(...rs.flatMap((r) => r.slice(1).map((q, i) => segDist(p, r[i], q))));
-    const parks = layer('Parks').filter(nameOf).flatMap((f) => {
-      const rs = rings(f.geometry);
-      let spots = entrances.filter((e) => near(m(e), rs) <= 30);
-      if (!spots.length) { // no entrance: its outline, a spot at least every 30 m
-        let last = null;
-        for (const r of rs) for (const q of r) if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) >= 30) { spots.push(llOf(core.toLL(q))); last = q; }
-      }
-      return spots.map((ll) => place(nameOf(f), ll)).filter(Boolean);
-    });
-    return { core, bus, parks, playgrounds };
+    return { core, ...core.places(parksMap, data.busStops) };
   })());
 
   // The nearest of a list (several spots can share a name: a park's entrances), and Navigation's route to it.

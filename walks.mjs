@@ -56,7 +56,8 @@ export function walkStats(lines, pin, height) {
     return [...out, l.slice(from)];
   });
   const nodes = [], node = (c) => { let i = nodes.findIndex((n) => dist(n, c) < TOL); if (i < 0) i = nodes.push(c) - 1; return i; };
-  const edges = pieces.map((l) => ({ a: node(l[0]), b: node(l[l.length - 1]), w: len(l), line: l }));
+  const edges = pieces.map((l) => ({ a: node(l[0]), b: node(l[l.length - 1]), w: len(l), line: l }))
+    .filter((e) => e.a !== e.b || e.w > 2 * TOL); // a bend within TOL of the line's own end cuts off a stub that starts and ends at one point: not a loop (Robert Cotton Park, 2026-12-16)
   if (pin) {
     const loose = nodes.map((_, i) => i).filter((i) => edges.filter((e) => e.a === i || e.b === i).length === 1 && dist(nodes[i], pin) < PIN_JOIN);
     if (loose.length) { const p = nodes.push(pin) - 1; for (const i of loose) edges.push({ a: p, b: i, w: dist(pin, nodes[i]), line: [pin, nodes[i]] }); }

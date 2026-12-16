@@ -1,5 +1,6 @@
 // Walking routes without a map: the network, its costs, snapping a point to it and Dijkstra. Shared by Navigation
-// (route.js, Walking map) and the Address Lookup's nearest bus stop, park and playground (lookup.js), so both give the same walks.
+// (route.js, Walking map), the Address Lookup's nearest bus stop, park and playground (lookup.js) and the Walking map's
+// Heatmap (worked out at build time by heatmap.mjs), so all of them give the same walks.
 // The network is built by jobs/walking_network/build.py into /static/data/walking-network.json.
 window.WalkCore = function (opt) {
   const LAT0 = 46.22, KX = 111320 * Math.cos((LAT0 * Math.PI) / 180), KY = 110574;
@@ -357,5 +358,93 @@ window.WalkCore = function (opt) {
     };
   }
 
-  return { toM, toLL, PACE, NEVER, SNAP_MAX, PREFS, TOGGLES, on, pref, level, load, kind, kinds, broken, cost, plainCost, snap, slice, route, reach, attachCost, length, hills, legCoords, minutes, fmtLen, fmtMin, get net() { return net; } };
+  // ---------- Everywhere within a walk of some places (Walking map's Heatmap, heatmap.mjs) ----------
+  // Walking time of every piece of network, each way, with the hills (hills() on its own points), as
+  // [minutes a -> b, minutes b -> a] per edge. Needs load() first; slow-ish (one hills() per piece and way), so done once.
+  async function edgeMinutes() {
+    const out = new Float32Array(net.edges.length * 2);
+    for (let k = 0; k < net.edges.length; k++) {
+      const e = net.edges[k], flat = (e.len / 1000 / PACE) * 60;
+      const [f, b] = await Promise.all([hills(e.pts), hills([...e.pts].reverse())]);
+      // hills() measures the drawn line; scale to the piece's length, as route times use legs' lengths
+      const drawn = e.pts.reduce((a, q, i) => (i ? a + Math.hypot(q[0] - e.pts[i - 1][0], q[1] - e.pts[i - 1][1]) : 0), 0) || 1;
+      out[2 * k] = f ? (f.minutes * e.len) / drawn : flat;
+      out[2 * k + 1] = b ? (b.minutes * e.len) / drawn : flat;
+    }
+    return out;
+  }
+  // Walking time from every node TO the nearest of some places (their snap() attachments), along the way Navigation would
+  // pick (its costs), up to maxMin minutes: one search out from the places. Returns { min0, min1 }: Float32Array minutes
+  // per node (Infinity past maxMin), the better of the two is the answer. Your own private road, as in route(): the
+  // private roads around the places count at normal length (homePrivate), and so do the ones around the walker's end,
+  // which here is any node: state 1 is "walking along your own private road" (private roads, quiet crossings and trails
+  // between them), entered at normal length from state 0 and never left, so a walk can't cut through a private road.
+  function around(places, maxMin, mins, costFn = cost, attach = attachCost) {
+    home = homePrivate(places);
+    const { edges, adj, nodes, F } = net, N = nodes.length;
+    const priv = (e) => e.flags & F.private && !on.private && !home.has(e);
+    const linkable = (e) => (e.flags & F.private) || (e.flags & F.cross && !(e.flags & F.crossBusy)) || (e.flags & F.infra && !(e.flags & (F.sidewalk | F.busy)));
+    const dist = [new Float64Array(N).fill(Infinity), new Float64Array(N).fill(Infinity)];
+    const min = [new Float32Array(N).fill(Infinity), new Float32Array(N).fill(Infinity)];
+    const heap = [];
+    const push = (d, x) => { heap.push([d, x]); let i = heap.length - 1; while (i) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } } return top; };
+    const relax = (st, n, d, t) => { if (t <= maxMin && d < dist[st][n]) { dist[st][n] = d; min[st][n] = t; push(d, st * N + n); } };
+    const walkMin = (m) => (m / 1000 / PACE) * 60;
+    for (const c of places) {
+      const e = edges[c.k], k = c.k;
+      // from node a the walker goes a -> place (forward over frac), from b backward over 1 - frac
+      relax(0, e.a, attach(c) + costFn(e, e.len * c.frac), walkMin(c.d) + mins[2 * k] * c.frac);
+      relax(0, e.b, attach(c) + costFn(e, e.len * (1 - c.frac)), walkMin(c.d) + mins[2 * k + 1] * (1 - c.frac));
+    }
+    while (heap.length) {
+      const [d, x] = pop(), st = x >= N ? 1 : 0, n = x - st * N;
+      if (d > dist[st][n]) continue;
+      const t0 = min[st][n];
+      for (const k of adj[n]) {
+        const e = edges[k], m = e.a === n ? e.b : e.a, t = t0 + mins[2 * k + (e.a === n ? 1 : 0)]; // the walker goes m -> n
+        if (e.a === n && e.b === n) continue;
+        const c = costFn(e, e.len);
+        if (st === 1) { if (linkable(e)) relax(1, m, d + (priv(e) ? c - (PRIVATE_OFF - 1) * e.len : c), t); continue; }
+        relax(0, m, d + c, t);
+        if (priv(e)) relax(1, m, d + c - (PRIVATE_OFF - 1) * e.len, t);
+      }
+    }
+    return { min0: min[0], min1: min[1] };
+  }
+
+  // ---------- Places to walk to (Address Lookup's nearest, Walking map's Heatmap) ----------
+  // Bus stops ({ name, routes, lon, lat }, from lookup.json) and the Parks map's parks and playgrounds, each snapped to the
+  // network ({ name, ll, s }; dropped when farther than SNAP_MAX). A park is reached at one of its entrances (the Parks
+  // map's Park Entrances within 30 m of it), or at its edge when it has none: a spot at least every 30 m. Needs load() first.
+  function places(parksMap, busStops) {
+    const llOf = ([lng, lat]) => ({ lng, lat });
+    const layer = (n) => parksMap.layers.find((l) => l.name === n)?.features || [];
+    const nameOf = (f) => (f.properties.name || '').split('\n')[0].replace(/\s*\+\s*$/, '').trim();
+    const place = (name, ll, extra = {}) => { const s = snap(ll); return s && s.d <= SNAP_MAX ? { name, ll, s, ...extra } : null; };
+    const bus = busStops.map((b) => place(b.name, { lng: b.lon, lat: b.lat }, { routes: b.routes })).filter(Boolean);
+    const playgrounds = layer('Playgrounds').filter(nameOf).map((f) => place(nameOf(f), llOf(f.geometry.coordinates))).filter(Boolean);
+    const m = (ll) => toM([ll.lng, ll.lat]);
+    const entrances = layer('Park Entrances').filter((f) => f.geometry.type === 'Point').map((f) => llOf(f.geometry.coordinates));
+    const segDist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+    const rings = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).flatMap((p) => p.map((r) => r.map((c) => toM(c))));
+    const near = (p, rs) => Math.min(...rs.flatMap((r) => r.slice(1).map((q, i) => segDist(p, r[i], q))));
+    // Each park spot carries its park's outline index (`park`) and acres (holes taken out), for the Heatmap.
+    const acresOf = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).reduce((a, p) => a + p.reduce((b, r, j) => {
+      const q = r.map((c) => toM(c)), s2 = Math.abs(q.slice(1).reduce((t, v, i) => t + q[i][0] * v[1] - v[0] * q[i][1], 0)) / 2;
+      return b + (j ? -s2 : s2);
+    }, 0), 0) / 4046.86;
+    const parks = layer('Parks').filter(nameOf).flatMap((f, park) => {
+      const rs = rings(f.geometry), acres = acresOf(f.geometry);
+      let spots = entrances.filter((e) => near(m(e), rs) <= 30);
+      if (!spots.length) {
+        let last = null;
+        for (const r of rs) for (const q of r) if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) >= 30) { spots.push(llOf(toLL(q))); last = q; }
+      }
+      return spots.map((ll) => place(nameOf(f), ll, { park, acres })).filter(Boolean);
+    });
+    return { bus, parks, playgrounds };
+  }
+
+  return { toM, toLL, PACE, NEVER, SNAP_MAX, PREFS, TOGGLES, on, pref, level, load, kind, kinds, broken, cost, plainCost, snap, slice, route, reach, around, edgeMinutes, places, attachCost, length, hills, legCoords, minutes, fmtLen, fmtMin, get net() { return net; } };
 };

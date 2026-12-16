@@ -1,5 +1,5 @@
 // Streets view (Housing Density, `streets` in maps.json): streets coloured by the homes or buildings on them, or by
-// the households that would pass along them if every household drove to one spot. Each building names its street (`Street`, edited in uMap); the street
+// the households that would pass along them if every household drove to one spot (the routing is in trafficcore.js). Each building names its street (`Street`, edited in uMap); the street
 // network (static/data/housing-density-streets.json, from sandbox housing/build_streets.py) is the Province's road
 // centrelines inside Stratford with a shared point at every junction.
 // mapgl.js calls window.StreetsView(map, data, cfg.streets) after the map loads and drives it (setActive, refresh,
@@ -7,22 +7,10 @@
 window.StreetsView = function (map, data, opt) {
   // Modes: homes, homesM (per 100 m), bldgs, bldgsM, traffic. The Map key shows them as two switches
   // (Count: Homes | Buildings, Measure: Total | Per 100 m) plus a "Where would traffic go?" button.
-  const RAMP = ['#ffffb2', '#fed976', '#feb24c', '#fd8d3c', '#f03b20', '#bd0026']; // YlOrRd, like the buildings
+  const RAMP = window.TrafficCore.RAMP; // YlOrRd, like the buildings (trafficcore.js)
   const sv = { active: false, mode: 'homes', dest: null };
   let net = null; // loaded on first use
 
-  // ---------- Geometry helpers (metres, good enough across a town) ----------
-  const M_LAT = 111320, M_LNG = 111320 * Math.cos((46.22 * Math.PI) / 180);
-  const dist = (a, b) => Math.hypot((a[0] - b[0]) * M_LNG, (a[1] - b[1]) * M_LAT);
-  const key = (c) => `${Math.round(c[0] * 1e5)},${Math.round(c[1] * 1e5)}`; // ~1 m: the same junction
-  // Nearest point on segment a-b to p: [point, distance from a along the segment, distance from p]
-  function project(p, a, b) {
-    const ax = a[0] * M_LNG, ay = a[1] * M_LAT, bx = b[0] * M_LNG, by = b[1] * M_LAT, px = p[0] * M_LNG, py = p[1] * M_LAT;
-    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
-    const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
-    const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    return [q, t * Math.sqrt(L2), Math.hypot(px - (ax + dx * t), py - (ay + dy * t))];
-  }
   const inRing = ([x, y], ring) => {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -32,81 +20,16 @@ window.StreetsView = function (map, data, opt) {
     return inside;
   };
 
-  // ---------- The network: junction points (nodes) joined by short pieces (arcs), each on a named street ----------
+  // ---------- The network and each building's place on it (trafficcore.js, shared with the Streets map's Traffic layer) ----------
   async function load() {
     if (net) return net;
     const raw = await (await fetch(opt.url)).json();
-    const nodeOf = new Map(), nodes = [], arcs = [], adj = [];
-    const node = (c) => {
-      const k = key(c);
-      if (!nodeOf.has(k)) { nodeOf.set(k, nodes.length); nodes.push(c); adj.push([]); }
-      return nodeOf.get(k);
-    };
-    for (const [ni, cs] of raw.edges) {
-      for (let i = 1; i < cs.length; i++) {
-        const a = node(cs[i - 1]), b = node(cs[i]);
-        if (a === b) continue;
-        const id = arcs.length;
-        arcs.push({ a, b, name: raw.names[ni], len: dist(cs[i - 1], cs[i]) });
-        adj[a].push(id); adj[b].push(id);
-      }
-    }
-    // The main connected network (a few private bits stand alone): buildings and destinations attach to it.
-    const comp = new Int32Array(nodes.length).fill(-1);
-    let best = 0, bestSize = 0;
-    for (let s = 0, c = 0; s < nodes.length; s++) {
-      if (comp[s] >= 0) continue;
-      let size = 0;
-      const stack = [s];
-      comp[s] = c;
-      while (stack.length) {
-        const x = stack.pop(); size++;
-        for (const id of adj[x]) { const y = arcs[id].a === x ? arcs[id].b : arcs[id].a; if (comp[y] < 0) { comp[y] = c; stack.push(y); } }
-      }
-      if (size > bestSize) { bestSize = size; best = c; }
-      c++;
-    }
-    const mainArcs = arcs.map((_, i) => i).filter((i) => comp[arcs[i].a] === best);
-    const byName = new Map();
-    const lengthOf = new Map();
-    for (const i of mainArcs) {
-      const n = arcs[i].name;
-      if (!byName.has(n)) byName.set(n, []);
-      byName.get(n).push(i);
-    }
-    for (const arc of arcs) lengthOf.set(arc.name, (lengthOf.get(arc.name) || 0) + arc.len);
-    // A grid of arcs for quick "nearest street" lookups.
-    const CELL = 0.002, grid = new Map();
-    const cellKey = (x, y) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)}`;
-    for (const i of mainArcs) {
-      const p = nodes[arcs[i].a], q = nodes[arcs[i].b];
-      const ks = new Set([cellKey(p[0], p[1]), cellKey(q[0], q[1]), cellKey((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)]);
-      for (const k of ks) { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
-    }
-    const nearArcs = (c) => {
-      const out = [];
-      const cx = Math.floor(c[0] / CELL), cy = Math.floor(c[1] / CELL);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) out.push(...(grid.get(`${cx + dx},${cy + dy}`) || []));
-      return out;
-    };
-    const closest = (c, ids) => {
-      let bestArc = null;
-      for (const i of ids) {
-        const [q, along, d] = project(c, nodes[arcs[i].a], nodes[arcs[i].b]);
-        if (!bestArc || d < bestArc.d) bestArc = { arc: i, at: q, along, d };
-      }
-      return bestArc;
-    };
-    // Each building hangs off the nearest point on its own street (else the nearest street).
-    const buildings = [];
+    const pts = [];
     for (const l of data.layers) for (const f of l.features) {
       if (f.geometry.type !== 'Point') continue;
-      const c = f.geometry.coordinates, street = f.properties.Street;
-      const own = street && byName.get(street);
-      const hook = (own && closest(c, own)) || closest(c, nearArcs(c)) || closest(c, mainArcs);
-      buildings.push({ l, f, street: street || '', units: Number(f.properties.Units) || 1, hook });
+      pts.push({ l, f, c: f.geometry.coordinates, street: f.properties.Street || '', units: Number(f.properties.Units) || 1 });
     }
-    net = { nodes, arcs, adj, mainArcs, byName, lengthOf, nearArcs, closest, buildings, town: raw.town };
+    net = window.TrafficCore(raw, pts);
     return net;
   }
 
@@ -155,54 +78,17 @@ window.StreetsView = function (map, data, opt) {
     map.getSource('sv-lines').setData({ type: 'FeatureCollection', features: feats });
   }
 
-  // ---------- Traffic: everyone drives the shortest way to the destination ----------
+  // ---------- Traffic: everyone drives the quickest way to the destination (trafficcore.js) ----------
   function drawTraffic() {
     const { nodes, arcs, adj } = net;
     if (!sv.dest) { map.getSource('sv-lines').setData(EMPTY); legend = null; return; }
     const d = sv.dest.hook, A = arcs[d.arc];
-    // Shortest distances from the destination to every junction (Dijkstra with a small binary heap).
-    const D = new Float64Array(nodes.length).fill(Infinity), via = new Int32Array(nodes.length).fill(-1);
-    const heap = [];
-    const push = (n, v) => { heap.push([v, n]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-    D[A.a] = d.along; D[A.b] = A.len - d.along; via[A.a] = via[A.b] = -2; // -2: next stop is the destination itself
-    push(A.a, D[A.a]); push(A.b, D[A.b]);
-    while (heap.length) {
-      const [v, n] = pop();
-      if (v > D[n]) continue;
-      for (const id of adj[n]) {
-        const arc = arcs[id], m = arc.a === n ? arc.b : arc.a, nv = v + arc.len;
-        if (nv < D[m]) { D[m] = nv; via[m] = id; push(m, nv); }
-      }
-    }
-    // Each building's households join its street at the nearest point (drawn as a short line from the building),
-    // leave by the nearer end of that piece of street, then follow the tree to the destination.
-    const flow = new Float64Array(arcs.length), load = new Float64Array(nodes.length), links = [];
-    // Households (homes) reaching the destination from each end of its piece of street, shown as two halves.
-    const side = { a: 0, b: 0 };
-    for (const b of counted()) {
-      const t = b.units, h = b.hook, H = arcs[h.arc];
-      links.push([b.f.geometry.coordinates, h.at, t]); // the building's way onto its street
-      if (h.arc === d.arc) { side[h.along < d.along ? 'a' : 'b'] += t; continue; }
-      const viaA = D[H.a] + h.along, viaB = D[H.b] + (H.len - h.along);
-      if (!Number.isFinite(Math.min(viaA, viaB))) continue;
-      flow[h.arc] += t;
-      load[viaA <= viaB ? H.a : H.b] += t;
-    }
-    const order = [...nodes.keys()].filter((n) => Number.isFinite(D[n])).sort((x, y) => D[y] - D[x]);
-    for (const n of order) {
-      if (!load[n]) continue;
-      if (via[n] === -2) { side[n === A.a ? 'a' : 'b'] += load[n]; continue; }
-      if (via[n] < 0) continue;
-      const arc = arcs[via[n]], m = arc.a === n ? arc.b : arc.a;
-      flow[via[n]] += load[n];
-      load[m] += load[n];
-    }
-    // Colours on a softened square-root scale (power 0.35, Derek's pick): busy roads stay distinct (1,000 vs 4,000 households look different, which a log
-    // scale squeezed together) while quiet streets still read lighter than busier ones.
+    const list = counted(), { flow, side } = net.trips(d, list);
+    const links = list.map((b) => [b.f.geometry.coordinates, b.hook.at, b.units]); // each building's way onto its street
+    // Colours on a softened square-root scale (TrafficCore.level, shared with the Streets map's Traffic layer).
     const max = Math.max(1, side.a, side.b, ...flow);
-    const frac = (t) => Math.pow(t / max, 0.35);
-    const sc = { max, color: (t) => (t <= 0 ? '#9e9e9e' : RAMP[Math.min(RAMP.length - 1, Math.floor(frac(t) * RAMP.length))]) };
+    const frac = (t) => window.TrafficCore.frac(t, max);
+    const sc = { max, color: (t) => (t <= 0 ? '#9e9e9e' : RAMP[window.TrafficCore.level(t, max)]) };
     legend = { breaks: [1], max, households: true };
     const width = (t) => 0.8 + 2.2 * Math.min(1, frac(t));
     const piece = (from, to, t, name) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: [from, to] },
@@ -263,7 +149,7 @@ window.StreetsView = function (map, data, opt) {
     const seg = (what, pairs, on) => `<div class="seg">${pairs.map(([v, label]) => `<button type="button" data-sv="${what}" data-v="${v}" aria-pressed="${on === v}">${label}</button>`).join('')}</div>`;
     const unit = traffic ? 'households' : homes ? 'homes' : 'buildings';
     const top = traffic
-      ? `<p class="sv-hint sv-hint--lead">${sv.dest ? 'Click the map to move the destination.' : 'Click anywhere in Stratford to pick a destination.'} Every household drives there by the shortest route; each street shows how many households pass along it.</p>`
+      ? `<p class="sv-hint sv-hint--lead">${sv.dest ? 'Click the map to move the destination.' : 'Click anywhere in Stratford to pick a destination.'} Every household drives there by the quickest route, using main roads where they can; each street shows how many households pass along it.</p>`
       : `<div class="seg-row"><span>Count</span>${seg('count', [['homes', 'Homes'], ['bldgs', 'Buildings']], homes ? 'homes' : 'bldgs')}</div>
 <div class="seg-row"><span>Measure</span>${seg('measure', [['total', 'Total'], ['per100', 'Per 100 m']], per ? 'per100' : 'total')}</div>`;
     return `<fieldset class="sv-modes">${top}

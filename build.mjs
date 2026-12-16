@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync, sta
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { bestWalkStats } from './walks.mjs';
+import { walkHeatmap } from './heatmap.mjs';
+import { streetsTraffic } from './traffic.mjs';
 
 const OUT = 'dist';
 const read = (file) => JSON.parse(readFileSync(join('src', file), 'utf8'));
@@ -261,6 +263,14 @@ const civicLabelsUrl = `/static/data/civic-labels.json?v=${createHash('md5').upd
 // then the same "report a correction" line on every map.
 const correctionLine = `<p class="info-link">Spotted something that looks off on this map? <a href="${esc(site.facebookUrl)}">Message me on Facebook</a>.</p>`;
 const infoLinks = (m) => (m.infoLinks || []).map((l) => `<p class="info-link"><a href="${esc(l.href)}">${esc(l.text)}</a></p>`).join('') + correctionLine;
+// Walking map Heatmap tab (`walkHeatmap` in maps.json): the scores, worked out here with Navigation's routing (heatmap.mjs).
+const heat = {};
+for (const m of maps.filter((x) => x.walkHeatmap)) {
+  const h = await walkHeatmap({ route: m.route, skipResources: m.walkHeatmap.skipResources || [] }, '.');
+  const url = `/static/data/walk-heatmap-${m.slug}.bin?v=${createHash('md5').update(h.bin).digest('hex').slice(0, 8)}`;
+  heat[m.slug] = { ...h, cfg: { ...m.walkHeatmap, ...h.meta, url } };
+}
+
 const mapPage = (m) => `${head({
   title: `${m.title} | ${site.name}`,
   description: m.description,
@@ -290,9 +300,9 @@ const mapPage = (m) => `${head({
   ${m.leaderboard ? '<div id="leaders-panel" class="map-panel map-panel--leaders" hidden></div>' : ''}
   ${m.submissions ? '<div id="submit-panel" class="map-panel map-panel--submit" hidden></div>' : ''}
 </div>
-<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, waterLevel: m.waterLevel || null, route: m.route || null, bestWalks: m.bestWalks ? { ...m.bestWalks, stats: bestWalkStats(JSON.parse(readFileSync(join('src', 'static', 'data', `${m.slug}.json`), 'utf8')), m.bestWalks, join('src', 'static', 'flow', '2m')) } : null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, parcelMap: m.parcelMap || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, facebookUrl: site.facebookUrl, pickOne: m.pickOne || null, exclusive: m.exclusive || null, layerNotes: m.layerNotes || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl, civicLabels: civicLabelsUrl })};</script>
+<script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, waterLevel: m.waterLevel || null, walkHeatmap: heat[m.slug]?.cfg || null, route: m.route || null, bestWalks: m.bestWalks ? { ...m.bestWalks, stats: bestWalkStats(JSON.parse(readFileSync(join('src', 'static', 'data', `${m.slug}.json`), 'utf8')), m.bestWalks, join('src', 'static', 'flow', '2m')) } : null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, parcelMap: m.parcelMap || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, facebookUrl: site.facebookUrl, pickOne: m.pickOne || null, exclusive: m.exclusive || null, layerNotes: m.layerNotes || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl, civicLabels: civicLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
-${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/walkcore.js"></script>\n<script src="/static/route.js"></script>\n' : ''}${m.waterLevel ? '<script src="/static/waterlevel.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}${m.parcelMap ? '<script src="/static/parcelmap.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
+${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/walkcore.js"></script>\n<script src="/static/route.js"></script>\n' : ''}${m.waterLevel ? '<script src="/static/waterlevel.js"></script>\n' : ''}${m.walkHeatmap ? '<script src="/static/walkheat.js"></script>\n' : ''}${m.streets ? '<script src="/static/trafficcore.js"></script>\n<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}${m.parcelMap ? '<script src="/static/parcelmap.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
 </body>
 </html>
 `;
@@ -388,6 +398,15 @@ rmSync(OUT, { recursive: true, force: true });
 cpSync(join('src', 'static'), join(OUT, 'static'), { recursive: true });
 writeFileSync(join(OUT, 'static', 'data', 'street-labels.json'), streetLabels);
 writeFileSync(join(OUT, 'static', 'data', 'civic-labels.json'), civicLabels);
+for (const [slug, h] of Object.entries(heat)) writeFileSync(join(OUT, 'static', 'data', `walk-heatmap-${slug}.bin`), h.bin);
+// Streets map Traffic layer (`streetsTraffic` in maps.json): worked out here (traffic.mjs) and added to the map's data
+// just below the layer named in `below` in the Map key (the data lists the bottom layer first).
+for (const m of maps.filter((x) => x.streetsTraffic)) {
+  const file = join('src', 'static', 'data', `${m.slug}.json`), d = JSON.parse(readFileSync(file, 'utf8'));
+  const { layer } = streetsTraffic(m.streetsTraffic, d, '.');
+  d.layers.splice(Math.max(0, d.layers.findIndex((l) => l.name === m.streetsTraffic.below)), 0, layer);
+  writeFileSync(join(OUT, 'static', 'data', `${m.slug}.json`), JSON.stringify(d));
+}
 // Each address's spot is its number on the building (civic-numbers.json), not the Province's address point, which often sits
 // out by the road: the Address Lookup and Navigation start there (Derek 2026-12-16). Two numbers with one address (one on
 // each piece of a lot): the one nearest the address point. No number (29 addresses): the address point stays.

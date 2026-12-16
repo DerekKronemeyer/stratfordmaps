@@ -1,7 +1,10 @@
 // Draws a map page with MapLibre from window.MAP_CONFIG.data (made by fetch-umap.mjs).
 // Shareable links: ?layers=best,winter shows only those layers; &feature=<id> opens that feature.
+// Heatmap colours, low to high (0 is clear): Housing Density's heatmap and the Walking map's Heatmap tab (walkheat.js).
+window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ffffbf'], [0.7, '#fdae61'], [1, '#d7191c']];
 (function () {
   const cfg = window.MAP_CONFIG;
+  const HEAT_RAMP = window.HEAT_RAMP;
   // The vote counts this tab got back from its own votes in the last minute. GET /api/votes can be up to 15 s old
   // (Cloudflare's cache), so a refresh right after voting would otherwise show a lower count than the one just seen.
   const seenKey = (map) => `vote-counts:${map}`;
@@ -322,7 +325,7 @@
     let view = 'dots';
     // `views` in maps.json (Watershed): tabs at the top of the Map key, each with its own layers (`layers`, all ticked
     // when the tab opens; "all" = every layer, starting as uMap has them), `locked` layers shown without a tick, and an
-    // optional `tool` (flow = Trace Water, route = Navigation, water = the Flooding tab's water height slider).
+    // optional `tool` (flow = Trace Water, route = Navigation, water = the Flooding tab's water height slider, walkheat = the Walking map's Heatmap).
     const views = cfg.views || null;
     if (views) view = (views.find((v) => v.key === params.get('view')) || views[0]).key; // ?view=navigation opens that tab
     const viewDef = () => views?.find((v) => v.key === view);
@@ -333,6 +336,7 @@
     let flow = null; // Trace Water (flow.js), set once the map loads
     let route = null; // Navigation (route.js), set once the map loads
     let water = null; // Water height slider (waterlevel.js), set once the map loads
+    let walkHeat = null; // Walking map Heatmap tab (walkheat.js), set once the map loads
     const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
     let pv = null; // Lots view (`parcels` in maps.json, parcels.js)
@@ -758,7 +762,7 @@
           // Wide and soft zoomed out (neighbourhoods), tighter zoomed in so each building's outline shows through.
           'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 11, 6, 14, 28, 16, 48, 18, 88],
           'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 11, 0.09, 14, 0.11, 16, 0.22, 18, 0.45],
-          'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.1, 'rgba(43,131,186,0.55)', 0.3, '#abdda4', 0.5, '#ffffbf', 0.7, '#fdae61', 1, '#d7191c'],
+          'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', ...HEAT_RAMP.flat()],
           'heatmap-opacity': 0.85,
         } });
         refresh();
@@ -772,6 +776,9 @@
       // Water height (`waterLevel` in maps.json, waterlevel.js): shading drawn over the map's own layers.
       water = cfg.waterLevel && window.WaterLevelTool ? window.WaterLevelTool(map, cfg.waterLevel) : null;
       if (views && viewDef().tool === 'water') { water?.setActive(true); renderKey(); }
+      // Walking Heatmap (`walkHeatmap` in maps.json, walkheat.js): scores worked out at build time, drawn over the map.
+      walkHeat = cfg.walkHeatmap && window.WalkHeatTool ? window.WalkHeatTool(map, cfg.walkHeatmap) : null;
+      if (views && viewDef().tool === 'walkheat') { walkHeat?.setActive(true); renderKey(); }
       // Navigation (`route` in maps.json, route.js): while its tab is open, taps set the start and end.
       route = cfg.route && window.RouteTool ? window.RouteTool(map, cfg.route) : null;
       if (route) { // Start (Navigation): close the Map key and show the blue dot; Edit reopens the key
@@ -1202,6 +1209,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (views && viewDef().tool === 'flow') flow?.mount(keyPanel.querySelector('.view-tool')); // Trace Water's note sits in the Map key
       if (views && viewDef().tool === 'route') route?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'water') water?.mount(keyPanel.querySelector('.view-tool'));
+      if (views && viewDef().tool === 'walkheat') walkHeat?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'parcels') pm?.mount(keyPanel.querySelector('.view-tool'));
       syncAll();
     }
@@ -1294,6 +1302,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         flow?.setActive(viewDef().tool === 'flow');
         route?.setActive(viewDef().tool === 'route');
         water?.setActive(viewDef().tool === 'water');
+        walkHeat?.setActive(viewDef().tool === 'walkheat');
         pm?.setTab(view);
         applyMute();
         popup?.remove(); refresh(); renderKey();
