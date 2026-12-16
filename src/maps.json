@@ -183,10 +183,11 @@
    "background": "dark",
    "flow": { "res": ["2m"] },
    "insetOutlines": ["Watersheds"],
+   "waterLevel": { "start": 3.1, "note": ["At 3.1 m this closely matches the Town's 2100 coastal flood area. Under the new Zoning Bylaw #56 (section 24.3), adopted by Council in November 2026 and now with the Province for approval, that area can't have gas stations or car washes, bulk fuel storage, heavy equipment sales and service, hospitals or nursing homes, and living space must be above 3.07 m in the Fullertons Creek watershed, 3.05 m in Rosebank and 3.14 m in Alexandra. The bylaw's Schedule I map shows the exact area.", "At 4.2 m it shows the Province's extreme scenario, its worst case for 2100: a 1-in-1000-year storm plus an extra 0.65 m of sea-level rise from rapid melting of West Antarctic ice. The Province puts this at 4.20 to 4.28 m, depending on the watershed."], "marks": [{ "m": 3.1, "label": "Town's 2100 coastal flood height" }, { "m": 4.2, "label": "Province's extreme scenario" }] },
    "views": [
      { "key": "watersheds", "label": "Watersheds", "layers": [], "locked": ["Watersheds", "Contours (2 m)"], "legend": "Watersheds", "tool": "flow" },
      { "key": "wetlands", "label": "Wetlands", "layers": ["Streams", "Wetlands", "No-build buffer (15 m)"] },
-     { "key": "flooding", "label": "Flooding", "layers": ["Inland flooding", "Coastal flooding"] } ]
+     { "key": "flooding", "label": "Flooding", "layers": ["Inland flooding"], "layersFirst": true, "tool": "water" } ]
   },
   {
    "slug": "wildlife",

@@ -322,6 +322,20 @@ body.site { overflow-x: clip; }
 .map-panel .sv-legend-labels { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
 .flow-note .flow-msg { margin: 0 0 10px; font-size: 0.95rem; line-height: 1.45; }
 .flow-note .flow-caveat { margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
+/* Water height slider (Watershed, Flooding tab; waterlevel.js). */
+.map-panel .water-level { margin-top: 12px; }
+.map-panel .wl-lead { margin: 0 0 10px; font-size: 0.92rem; line-height: 1.45; }
+.map-panel .wl-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.92rem; }
+.map-panel .wl-row strong { color: #b39ddb; }
+.map-panel .water-level input[type=range] { width: 100%; margin: 8px 0 0; accent-color: #7E57C2; }
+.map-panel .wl-ticks { position: relative; height: 6px; margin: 0 8px; }
+.map-panel .wl-ticks span { position: absolute; top: 0; width: 2px; height: 6px; background: var(--muted); transform: translateX(-50%); }
+.map-panel .wl-marks { display: flex; gap: 6px; margin-top: 8px; }
+.map-panel .wl-marks button { flex: 1; padding: 6px 8px; font: inherit; font-size: 0.8rem; line-height: 1.3; text-align: left; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.map-panel .wl-marks button span { display: block; font-weight: 600; color: var(--text); }
+.map-panel .wl-marks button[aria-pressed="true"] { color: var(--text); background: var(--surface-hover); border-color: #7E57C2; }
+.map-panel .wl-acres { margin: 8px 0 0; font-size: 0.85rem; }
+.map-panel .wl-caveat { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
 .bg-ctrl .bg-btn { display: grid; place-items: center; color: var(--text); }
 .reset-ctrl .reset-btn { display: grid; place-items: center; color: var(--text); }
 .reset-ctrl svg { transform-origin: 50% 50%; }

@@ -322,7 +322,7 @@
     let view = 'dots';
     // `views` in maps.json (Watershed): tabs at the top of the Map key, each with its own layers (`layers`, all ticked
     // when the tab opens; "all" = every layer, starting as uMap has them), `locked` layers shown without a tick, and an
-    // optional `tool` (flow = Trace Water, route = Navigation).
+    // optional `tool` (flow = Trace Water, route = Navigation, water = the Flooding tab's water height slider).
     const views = cfg.views || null;
     if (views) view = (views.find((v) => v.key === params.get('view')) || views[0]).key; // ?view=navigation opens that tab
     const viewDef = () => views?.find((v) => v.key === view);
@@ -332,6 +332,7 @@
     enterView();
     let flow = null; // Trace Water (flow.js), set once the map loads
     let route = null; // Navigation (route.js), set once the map loads
+    let water = null; // Water height slider (waterlevel.js), set once the map loads
     const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
     let pv = null; // Lots view (`parcels` in maps.json, parcels.js)
@@ -768,6 +769,9 @@
       // Trace water (`flow` in maps.json, flow.js): while it is on, clicks trace instead of opening popups.
       flow = cfg.flow && window.FlowTool ? window.FlowTool(map, cfg.flow) : null;
       if (views && viewDef().tool === 'flow') { flow?.setActive(true); renderKey(); }
+      // Water height (`waterLevel` in maps.json, waterlevel.js): shading drawn over the map's own layers.
+      water = cfg.waterLevel && window.WaterLevelTool ? window.WaterLevelTool(map, cfg.waterLevel) : null;
+      if (views && viewDef().tool === 'water') { water?.setActive(true); renderKey(); }
       // Navigation (`route` in maps.json, route.js): while its tab is open, taps set the start and end.
       route = cfg.route && window.RouteTool ? window.RouteTool(map, cfg.route) : null;
       if (route) { // Start (Navigation): close the Map key and show the blue dot; Edit reopens the key
@@ -1113,7 +1117,8 @@
     const layerCount = (l) => (l.kind === 'line' || l.features.length < 2 ? '' : l.features.filter((f) => showOk(f.properties)).length.toLocaleString('en-CA'));
     // A tick-all box above the list on maps with more than one layer to tick.
     // On those maps the box is the section heading ("LAYERS"); one-layer maps and `exclusive` maps keep a plain heading.
-    const layersHead = !cfg.oneLayer && !exGroups.length && data.layers.length > 1 ? '<label class="all-row key-head"><input type="checkbox" data-layers-all aria-label="Select all layers"><span>Layers</span></label>' : '<legend>Layers</legend>';
+    // A tab that lists just one layer (Watershed: Flooding) shows it without the Layers heading.
+    const layersHead = () => (views && data.layers.filter(listed).length === 1 ? '' : !cfg.oneLayer && !exGroups.length && data.layers.length > 1 ? '<label class="all-row key-head"><input type="checkbox" data-layers-all aria-label="Select all layers"><span>Layers</span></label>' : '<legend>Layers</legend>');
     const yearOf = (iso) => +iso.slice(0, 4);
     const dateText = () => (datePreset === 'years' ? (yearOf(dateFrom) === yearOf(dateTo) ? `${yearOf(dateFrom)}` : `${yearOf(dateFrom)} to ${yearOf(dateTo)}`)
       : datePreset === 'exact' ? (dateFrom === dateTo ? dayLabel(dateFrom) : `${dayLabel(dateFrom)} to ${dayLabel(dateTo)}`)
@@ -1146,7 +1151,7 @@ ${exactOpen ? `<div class="date-custom"><label>From <input type="date" data-date
       flush();
       return out.join('');
     };
-    const layersHtml = () => `${data.layers.some(listed) ? `<fieldset${data.layers.some((l) => l.group) ? ' class="has-groups"' : ''}>${layersHead}${layerRows()}</fieldset>` : ''}
+    const layersHtml = () => `${data.layers.some(listed) ? `<fieldset${data.layers.some((l) => l.group) ? ' class="has-groups"' : ''}>${layersHead()}${layerRows()}</fieldset>` : ''}
 ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-head"><span class="key-head">Filters</span><button type="button" class="reset-btn" data-clear>Reset</button></div>${cfg.search ? `<input type="search" class="search-box" data-search placeholder="${esc(cfg.searchPlaceholder || 'Search names, notes, people…')}" aria-label="Search" value="${esc(searchText)}">` : ''}${done ? `<div class="seg-row"><span>${esc(done.label || done.field)}</span><div class="seg" role="group" aria-label="${esc(done.field)}">${[['all', 'All'], ['completed', 'Yes'], ['planned', 'No']].map(([k, label]) => `<button type="button" data-show="${k}" aria-pressed="${k === showMode}">${label}</button>`).join('')}</div></div>` : ''}${dateRow()}</fieldset>` : ''}`;
     // One row per component: checkbox (show/hide), priority-colour swatch, name (click to zoom), ✓ if done.
     const compRow = (c) => {
@@ -1191,9 +1196,12 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       keyPanel.classList.toggle('map-panel--wide', mode === 'components');
       // The layer list belongs to Dots, Parcels and Heatmap; Streets and Traffic always count every building.
       if (cv) { keyPanel.classList.add('map-panel--wide', 'map-panel--combo'); keyPanel.innerHTML = `${toggle}${cv.html(layerCount)}`; return; } // Pools and Solar: its Show switch stands in for the layer list
-      keyPanel.innerHTML = `${toggle}${viewOptions}${mode === 'components' ? compsHtml() : !['streets', 'traffic'].includes(view) ? layersHtml() : ''}${heatLegend}${view === 'parcels' && pv ? pv.legendHtml() : ''}`;
+      const layersPart = mode === 'components' ? compsHtml() : !['streets', 'traffic'].includes(view) ? layersHtml() : '';
+      // A tab's `layersFirst` (Watershed: Flooding) puts its layers above its tool.
+      keyPanel.innerHTML = `${toggle}${views && viewDef().layersFirst ? `${layersPart}${viewOptions}` : `${viewOptions}${layersPart}`}${heatLegend}${view === 'parcels' && pv ? pv.legendHtml() : ''}`;
       if (views && viewDef().tool === 'flow') flow?.mount(keyPanel.querySelector('.view-tool')); // Trace Water's note sits in the Map key
       if (views && viewDef().tool === 'route') route?.mount(keyPanel.querySelector('.view-tool'));
+      if (views && viewDef().tool === 'water') water?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'parcels') pm?.mount(keyPanel.querySelector('.view-tool'));
       syncAll();
     }
@@ -1285,6 +1293,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         enterView();
         flow?.setActive(viewDef().tool === 'flow');
         route?.setActive(viewDef().tool === 'route');
+        water?.setActive(viewDef().tool === 'water');
         pm?.setTab(view);
         applyMute();
         popup?.remove(); refresh(); renderKey();
