@@ -81,7 +81,6 @@
 
   // ---------- Results ----------
 
-  const distance = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
   const lower = (s) => s.replace(/\bof every Month\b/i, 'of every month');
   const card = (title, body, foot = '') => `<section class="result"><h2>${title}</h2>${body}${foot ? `<p class="src">${foot}</p>` : ''}</section>`;
   const row = (k, v) => `<div class="row"><dt>${k}</dt><dd>${v}</dd></div>`;
@@ -123,20 +122,78 @@
         : `<p><strong class="warn">Part of the property is in ${area(t)} flood area.</strong> The house is outside it, but at least 10% of the lot could flood ${kind[t]}.</p>`)).join('');
     out.push(card('Flood risk', floodText, 'The house is checked at its address point. This is the Town&rsquo;s planning map, not a guarantee either way.'));
 
-    const stop = a.stop && data.stops[a.stop[0]];
-    const park = a.park && data.parks[a.park[0]];
-    const play = a.playground && data.playgrounds[a.playground[0]];
-    const straight = 'Distances are in a straight line, so walking is usually a bit farther.';
-    const near = (name, m) => `<strong>${esc(name)}</strong><br><span class="muted">about ${distance(m)}</span>`;
-    out.push(card('Bus', stop
-      ? `<dl>${row('Nearest stop', near(stop.name, a.stop[1]))}${stop.routes.length ? row('Routes', stop.routes.map(esc).join('<br>')) : ''}</dl>`
-      : '<p>No bus stop found nearby.</p>', straight));
-    out.push(card('Parks', `<dl>${park ? row('Nearest park', near(park, a.park[1])) : ''}${play ? row('Nearest playground', near(play, a.playground[1])) : ''}</dl>`,
-      `${straight} <a href="/parks">Parks map</a>`));
+    // Nearest bus stop, park and playground: filled in once the walking routes are worked out (nearby() below).
+    const walkNote = 'Walking routes from the Walking map&rsquo;s Navigation, which prefers quiet streets, sidewalks and trails.';
+    const finding = '<p class="muted">Finding the nearest by walking&hellip;</p>';
+    out.push(card('Bus', `<div data-walk="bus">${finding}</div>`, walkNote));
+    out.push(card('Parks', `<div data-walk="parks">${finding}</div>`, `${walkNote} <a href="/parks">Parks map</a>`));
 
     results.innerHTML = `<h2 class="result-title">${esc(label(a))}</h2><div class="results-grid">${out.join('')}</div>`;
     results.hidden = false;
+    fillNearby(a);
   };
+
+  // ---------- Nearest by walking (walkcore.js, the same routing as the Walking map's Navigation) ----------
+  // Bus stops come from lookup.json, parks and playgrounds from the Parks map. A park is reached at one of its entrances
+  // (the Parks map's Park Entrances within 30 m of it), or at its edge when it has none. The nearest, its distance and walking
+  // time all come from Navigation with its usual settings, so they match the Walk there link.
+  let walk = null;
+  const llOf = ([lng, lat]) => ({ lng, lat });
+  const walkReady = () => (walk ||= (async () => {
+    const core = window.WalkCore(window.WALK_ROUTE); // the Walking map's Navigation settings (maps.json)
+    const [, parksMap] = await Promise.all([core.load(), fetch('/static/data/parks.json').then((r) => r.json())]);
+    const layer = (n) => parksMap.layers.find((l) => l.name === n)?.features || [];
+    const nameOf = (f) => (f.properties.name || '').split('\n')[0].replace(/\s*\+\s*$/, '').trim();
+    const place = (name, ll, extra = {}) => { const s = core.snap(ll); return s && s.d <= core.SNAP_MAX ? { name, ll, s, ...extra } : null; };
+    const bus = data.busStops.map((b) => place(b.name, { lng: b.lon, lat: b.lat }, { routes: b.routes })).filter(Boolean);
+    const playgrounds = layer('Playgrounds').filter(nameOf).map((f) => place(nameOf(f), llOf(f.geometry.coordinates))).filter(Boolean);
+    // Park entrances and outlines in local metres, to match entrances to parks.
+    const m = (ll) => core.toM([ll.lng, ll.lat]);
+    const entrances = layer('Park Entrances').filter((f) => f.geometry.type === 'Point').map((f) => llOf(f.geometry.coordinates));
+    const segDist = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); };
+    const rings = (g) => (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []).flatMap((p) => p.map((r) => r.map((c) => core.toM(c))));
+    const near = (p, rs) => Math.min(...rs.flatMap((r) => r.slice(1).map((q, i) => segDist(p, r[i], q))));
+    const parks = layer('Parks').filter(nameOf).flatMap((f) => {
+      const rs = rings(f.geometry);
+      let spots = entrances.filter((e) => near(m(e), rs) <= 30);
+      if (!spots.length) { // no entrance: its outline, a spot at least every 30 m
+        let last = null;
+        for (const r of rs) for (const q of r) if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) >= 30) { spots.push(llOf(core.toLL(q))); last = q; }
+      }
+      return spots.map((ll) => place(nameOf(f), ll)).filter(Boolean);
+    });
+    return { core, bus, parks, playgrounds };
+  })());
+
+  // The nearest of a list (several spots can share a name: a park's entrances), and Navigation's route to it.
+  async function nearest(w, s, list) {
+    const { core } = w;
+    const dist = core.reach(s, core.cost, core.attachCost);
+    let best = null, bestCost = Infinity;
+    for (const t of list) { const d = dist(t.s); if (d < bestCost) { bestCost = d; best = t; } }
+    if (!best) return null;
+    const legs = core.route(s, best.s, core.cost, core.attachCost);
+    return legs && { ...best, m: core.length(legs), min: core.minutes(legs, await core.hills(core.legCoords(legs))) };
+  }
+  const walkLink = (a, t) => `/walking?view=navigation&from=${encodeURIComponent(label(a))}&to=${encodeURIComponent(`${t.name}@${t.ll.lat.toFixed(5)},${t.ll.lng.toFixed(5)}`)}`;
+  let filling = 0;
+  async function fillNearby(a) {
+    const id = ++filling;
+    const box = (k) => results.querySelector(`[data-walk="${k}"]`);
+    let w;
+    try { w = await walkReady(); } catch { w = null; }
+    if (id !== filling) return;
+    const s = w && w.core.snap({ lng: a.lon, lat: a.lat });
+    if (!s) { box('bus').innerHTML = box('parks').innerHTML = '<p>Walking routes couldn&rsquo;t be loaded. Try again later.</p>'; return; }
+    const canWalk = s.d <= w.core.SNAP_MAX; // Navigation's limit for a start point
+    const show = (t) => `<strong>${esc(t.name)}</strong><br><span class="muted">${w.core.fmtLen(t.m)}, about ${w.core.fmtMin(t.min)} on foot</span>${canWalk ? `<br><a class="walk-link" href="${walkLink(a, t)}">Walk there</a>` : ''}`;
+    const [stop, park, play] = await Promise.all([w.bus, w.parks, w.playgrounds].map((list) => nearest(w, s, list)));
+    if (id !== filling) return;
+    box('bus').innerHTML = stop
+      ? `<dl>${row('Nearest stop', show(stop))}${stop.routes.length ? row('Routes', stop.routes.map(esc).join('<br>')) : ''}</dl>`
+      : '<p>No bus stop found nearby.</p>';
+    box('parks').innerHTML = park || play ? `<dl>${park ? row('Nearest park', show(park)) : ''}${play ? row('Nearest playground', show(play)) : ''}</dl>` : '<p>No park found nearby.</p>';
+  }
 
   // Counts each lookup on the live site (see src/worker.js): just the address and whether it came from
   // the search box or a shared link. Picking the same address again in a row isn't counted twice.

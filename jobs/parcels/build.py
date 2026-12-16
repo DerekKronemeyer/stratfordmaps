@@ -44,7 +44,7 @@ from shapely.strtree import STRtree
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / 'jobs' / 'parcels'
 OUT = ROOT / 'src' / 'static' / 'data' / 'parcels.json'
-NUMBERS = ROOT / 'src' / 'static' / 'data' / 'civic-numbers.json'  # [number, x, y] on each building, for every map's aerials (build.mjs)
+NUMBERS = ROOT / 'src' / 'static' / 'data' / 'civic-numbers.json'  # [number, x, y, street] on each building: the numbers on every map's aerials, and each address's spot (build.mjs)
 ZONES = json.loads((HERE / 'zones-bylaw56.json').read_text(encoding='utf-8'))
 RESIDENTIAL = {'RL', 'RM1', 'RM2', 'RH', 'RN'}
 # Empty lots come in three kinds, by zone (Derek 2026-12-08). Other zones (agricultural, open space, institutional) don't count.
@@ -857,13 +857,15 @@ def main():
         if not on:
             if len(nos) == 1:
                 big = max(parts(g), key=lambda q: q.area)
-                numbers.append([str(next(iter(nos))[1]), *to_deg(*polylabel(big, 1).coords[0])])
+                (st, no), = nos
+                numbers.append([str(no), *to_deg(*polylabel(big, 1).coords[0]), street_name(st)])
             else:
-                numbers += [[str(no), *to_deg(*pt.coords[0])] for (_, no), pt in sorted(nos.items()) if g.buffer(2).contains(pt)]
+                numbers += [[str(no), *to_deg(*pt.coords[0]), street_name(st)] for (st, no), pt in sorted(nos.items()) if g.buffer(2).contains(pt)]
             continue
         if len(nos) == 1:
             main = max(on, key=lambda b: b.area)
-            numbers.append([str(next(iter(nos))[1]), *to_deg(*polylabel(max(parts(main), key=lambda q: q.area), 0.5).coords[0])])
+            (st, no), = nos
+            numbers.append([str(no), *to_deg(*polylabel(max(parts(main), key=lambda q: q.area), 0.5).coords[0]), street_name(st)])
             continue
         per = defaultdict(list)  # (street, building) -> [(number, address point)]
         # With at least as many numbers as home buildings, each home building first takes its closest number (closest pairs
@@ -903,7 +905,7 @@ def main():
         for k, items in per.items():
             b = on[k[1]]
             if len(items) == 1:
-                numbers.append([str(items[0][0]), *to_deg(*polylabel(max(parts(b), key=lambda q: q.area), 0.5).coords[0])])
+                numbers.append([str(items[0][0]), *to_deg(*polylabel(max(parts(b), key=lambda q: q.area), 0.5).coords[0]), street_name(k[0])])
                 continue
             # Equal steps along the long axis, in number order, running the way the address points mostly run.
             (mx, my), (ux, uy), L = axis(b)
@@ -914,7 +916,7 @@ def main():
             m = len(items)
             for i, (no, _) in enumerate(items):
                 t = ((i + 0.5) / m - 0.5) * L
-                numbers.append([str(no), *to_deg(mx + ux * t, my + uy * t)])
+                numbers.append([str(no), *to_deg(mx + ux * t, my + uy * t), street_name(k[0])])
     basemap = json.loads((OUT.parent / 'pools-and-solar.json').read_text(encoding='utf-8'))['basemap']
     # Street View for each lot: stand on the road the lot is addressed on (its centre line, where Google's photos are taken),
     # at the point nearest the lot's main building (else the lot's middle), facing it. A lot with no address uses the

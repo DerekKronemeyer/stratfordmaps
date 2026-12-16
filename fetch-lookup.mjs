@@ -1,11 +1,12 @@
 // Builds src/static/data/lookup.json for the Address Lookup page: every Stratford civic address with its
-// ward, provincial district, collection days, zoning, flood areas (at the house, or over 10% of the lot) and nearest bus stop, plus the nearest park and playground from the Parks map.
+// ward, provincial district, collection days, zoning and flood areas (at the house, or over 10% of the lot), plus every T3 Transit stop
+// near Stratford. The nearest stop, park and playground are found on the page by walking (lookup.js, walkcore.js).
 // Usage: `node fetch-lookup.mjs`. Needs read access to the PEI data hub database; the command that runs
 // psql against it comes from HUB_PSQL in a local .env file (not committed), for example:
 //   HUB_PSQL=ssh you@server docker exec -i db psql -U user -d datahub -At
 // The output is committed, so building and deploying never depend on the hub being up.
 // People and phone numbers are not here: they live in src/lookup.json and are kept by hand.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -18,13 +19,6 @@ with addr as (
     select (attrs->>'STREET_NO')::int no, attrs->>'STREET_NM' street, geom, (attrs->>'OBJECTID')::int oid
     from canonical.feature where dataset_id = 'pei_civic_addresses' and attrs->>'COMM_NM' = 'STRATFORD' and attrs->>'STREET_NO' is not null
   ) a order by no, street, oid
-),
-stops as (
-  select s.attrs->>'stop_name' name, s.geom,
-    (select string_agg(distinct r.attrs->>'route_short_name' || ' ' || (r.attrs->>'route_long_name'), '|')
-       from canonical.feature r where r.dataset_id = 'pei_transit_routes' and st_dwithin(r.geom::geography, s.geom::geography, 25)) routes
-  from canonical.feature s where s.dataset_id = 'pei_transit_stops'
-    and st_dwithin(s.geom::geography, st_setsrid(st_makepoint(-63.08, 46.22), 4326)::geography, 9000)
 )
 select json_build_object(
   'no', a.no, 'street', a.street,
@@ -41,16 +35,28 @@ select json_build_object(
         st_area(st_intersection(lot.geom, st_union(f.geom))::geography) / nullif(st_area(lot.geom::geography), 0) share
       from canonical.feature f
       where f.dataset_id = 'stratford_coastal_flood' and st_intersects(f.geom, lot.geom)
-      group by 1) x where share >= 0.1),
-  'stop', (select json_build_object('name', s.name, 'm', round(st_distance(s.geom::geography, a.geom::geography)), 'routes', s.routes)
-           from stops s order by s.geom <-> a.geom limit 1)
+      group by 1) x where share >= 0.1)
 ) from addr a
 left join lateral (select l.geom from canonical.feature l where l.dataset_id = 'pei_parcels' and st_intersects(l.geom, a.geom) limit 1) lot on true
 order by a.street, a.no;
 `;
+// Every stop within 9 km of Stratford with its routes; the page keeps the ones the walking network reaches.
+const STOPS_SQL = String.raw`
+with stops as (
+  select s.attrs->>'stop_name' name, s.geom,
+    (select string_agg(distinct r.attrs->>'route_short_name' || ' ' || (r.attrs->>'route_long_name'), '|')
+       from canonical.feature r where r.dataset_id = 'pei_transit_routes' and st_dwithin(r.geom::geography, s.geom::geography, 25)) routes
+  from canonical.feature s where s.dataset_id = 'pei_transit_stops'
+    and st_dwithin(s.geom::geography, st_setsrid(st_makepoint(-63.08, 46.22), 4326)::geography, 9000)
+)
+select json_build_object('name', name, 'routes', routes, 'lon', round(st_x(geom)::numeric, 5), 'lat', round(st_y(geom)::numeric, 5)) from stops order by name;
+`;
 
-const rows = execSync(process.env.HUB_PSQL, { input: SQL, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' })
+const query = (sql) => execSync(process.env.HUB_PSQL, { input: sql, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' })
   .split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
+const rows = query(SQL);
+const busStops = query(STOPS_SQL).map((s) => ({ name: s.name, routes: s.routes ? s.routes.split('|') : [], lon: s.lon, lat: s.lat }));
+if (busStops.length < 50) throw new Error(`Only ${busStops.length} bus stops came back.`);
 if (rows.length < 4000) throw new Error(`Only ${rows.length} addresses came back; expected about 4,400.`);
 
 // Repeated text (ward names, collection days, stop names) is stored once in a list, and each address points
@@ -62,48 +68,6 @@ const ref = (list, value) => {
   const items = (lists[list] ||= { items: [], index: new Map() });
   if (!items.index.has(key)) { items.index.set(key, items.items.length); items.items.push(value); }
   return items.index.get(key);
-};
-
-// Nearest park and playground come from the site's own Parks map (src/static/data/parks.json, from uMap),
-// so run `node fetch-umap.mjs parks` first when the Parks map has changed.
-const parksMap = JSON.parse(readFileSync(join('src', 'static', 'data', 'parks.json'), 'utf8'));
-const named = (layer) => parksMap.layers.find((l) => l.name === layer).features
-  .map((f) => ({ name: (f.properties.name || '').split('\n')[0].replace(/\s*\+\s*$/, '').trim(), geometry: f.geometry }))
-  .filter((f) => f.name);
-const parks = named('Parks'), playgrounds = named('Playgrounds');
-
-// Flat metres around Stratford, close enough for distances of a few kilometres.
-const toXY = ([lon, lat]) => [lon * 111320 * Math.cos((46.22 * Math.PI) / 180), lat * 110574];
-const segDist = (p, a, b) => {
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
-};
-const inRing = (p, ring) => {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = [ring[i], ring[j]];
-    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-  }
-  return inside;
-};
-// Distance from a point to a feature: 0 inside a polygon, otherwise to its nearest edge.
-const distanceTo = (p, g) => {
-  if (g.type === 'Point') return Math.hypot(...toXY(g.coordinates).map((v, i) => v - p[i]));
-  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-  let best = Infinity;
-  for (const rings of polys) {
-    const xy = rings.map((r) => r.map(toXY));
-    if (inRing(p, xy[0]) && !xy.slice(1).some((h) => inRing(p, h))) return 0;
-    for (const r of xy) for (let i = 1; i < r.length; i++) best = Math.min(best, segDist(p, r[i - 1], r[i]));
-  }
-  return best;
-};
-const nearest = (list, lon, lat) => {
-  const p = toXY([lon, lat]);
-  let best = null;
-  for (const f of list) { const m = distanceTo(p, f.geometry); if (!best || m < best.m) best = { name: f.name, m }; }
-  return best && [best.name, Math.round(best.m)];
 };
 
 // Street names come in capitals with short endings ("SAULS PRIDE CR"): spell them out the way people write them.
@@ -121,17 +85,13 @@ const addresses = rows.map((r) => [
   ref('zones', r.zones?.sort() ?? null),
   // The house point being in a flood area is the stronger warning; otherwise the lot counts if at least 10% of it is.
   ref('flood', r.flood ? { where: 'house', types: r.flood.sort() } : r.lotflood ? { where: 'lot', types: r.lotflood.sort() } : null),
-  r.stop && [ref('stops', { name: r.stop.name, routes: r.stop.routes ? r.stop.routes.split('|') : [] }), r.stop.m],
-  ...[parks, playgrounds].map((list, i) => {
-    const n = nearest(list, r.lon, r.lat);
-    return n && [ref(i ? 'playgrounds' : 'parks', n[0]), n[1]];
-  }),
 ]);
 
 const out = {
   updated: new Date().toISOString().slice(0, 10),
-  fields: ['no', 'street', 'lon', 'lat', 'ward', 'district', 'collection', 'zones', 'flood', 'stop', 'park', 'playground'],
+  fields: ['no', 'street', 'lon', 'lat', 'ward', 'district', 'collection', 'zones', 'flood'],
   ...Object.fromEntries(Object.entries(lists).map(([k, v]) => [k, v.items])),
+  busStops,
   addresses,
 };
 writeFileSync(join('src', 'static', 'data', 'lookup.json'), JSON.stringify(out));

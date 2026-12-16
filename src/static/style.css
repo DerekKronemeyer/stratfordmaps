@@ -99,6 +99,8 @@ body.site { overflow-x: clip; }
 .row { display: grid; grid-template-columns: 1fr; padding: 4px 0; }
 .row dt { color: var(--muted); font-size: 0.82rem; }
 .result .row + .row { margin-top: 4px; }
+.result .walk-link { display: inline-block; margin-top: 6px; padding: 4px 12px; font-size: 0.85rem; font-weight: 600; color: #12261a; background: var(--accent); border-radius: 999px; text-decoration: none; }
+.result .walk-link:hover { filter: brightness(1.08); }
 .row dd { margin: 0; }
 .everyone { margin-top: 36px; padding-top: 6px; border-top: 1px solid var(--border); }
 .everyone h2 { font-size: 1.2rem; margin: 18px 0 10px; }

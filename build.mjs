@@ -213,7 +213,7 @@ ${lookup.emergency.map((e) => `    <div class="row"><dt>${esc(e.label)}${e.note 
 </section>
 <section class="everyone">
   <h2>What the lookup shows</h2>
-  <p>For any address in Stratford, PEI, the lookup shows your blue bag day and green and black cart days, your ward, mayor and councillors, your MLA and provincial district, and your MP and federal riding. It also shows the property&rsquo;s zoning, whether it&rsquo;s in a flood area on the Town&rsquo;s flood map, the nearest T3 Transit bus stop and its routes, and the nearest park and playground.</p>
+  <p>For any address in Stratford, PEI, the lookup shows your blue bag day and green and black cart days, your ward, mayor and councillors, your MLA and provincial district, and your MP and federal riding. It also shows the property&rsquo;s zoning, whether it&rsquo;s in a flood area on the Town&rsquo;s flood map, the nearest T3 Transit bus stop and its routes, and the nearest park and playground by walking distance, each with a link to walking directions.</p>
 </section>
 <p class="muted small">This page is for general reference, not an official record. Addresses, wards, districts and collection zones are from the Province of PEI, zoning and flood areas from the Town of Stratford, bus stops from T3 Transit, and parks and playgrounds from my <a href="/parks">Parks map</a>. Addresses looked up here are counted, see <a href="/about#privacy">Privacy</a>.</p>
 </article>`;
@@ -292,7 +292,7 @@ const mapPage = (m) => `${head({
 </div>
 <script>window.MAP_CONFIG = ${JSON.stringify({ title: m.title, description: m.description, data: `/static/data/${m.slug}.json`, oneLayer: !!m.oneLayer, background: m.background || null, dates: m.dates || null, search: !!m.search, searchPlaceholder: m.searchPlaceholder || null, leaderboard: m.leaderboard || null, done: m.done || null, components: m.components || null, flow: m.flow || null, waterLevel: m.waterLevel || null, route: m.route || null, bestWalks: m.bestWalks ? { ...m.bestWalks, stats: bestWalkStats(JSON.parse(readFileSync(join('src', 'static', 'data', `${m.slug}.json`), 'utf8')), m.bestWalks, join('src', 'static', 'flow', '2m')) } : null, heatmap: m.heatmap || null, areaDots: !!m.areaDots, streets: m.streets || null, parcels: m.parcels || null, parcelMap: m.parcelMap || null, combo: m.combo || null, views: m.views || null, insetOutlines: m.insetOutlines || null, infoLinks: m.infoLinks || null, facebookUrl: site.facebookUrl, pickOne: m.pickOne || null, exclusive: m.exclusive || null, layerNotes: m.layerNotes || null, spread: !!m.spread, votes: m.votes ? m.slug : null, submit: m.submissions ? m.slug : null, season: m.season || null, turnstileKey: m.submissions ? site.turnstileSiteKey : null, streetLabels: streetLabelsUrl, civicLabels: civicLabelsUrl })};</script>
 <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
-${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/route.js"></script>\n' : ''}${m.waterLevel ? '<script src="/static/waterlevel.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}${m.parcelMap ? '<script src="/static/parcelmap.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
+${m.flow ? '<script src="/static/flow.js"></script>\n' : ''}${m.route ? '<script src="/static/walkcore.js"></script>\n<script src="/static/route.js"></script>\n' : ''}${m.waterLevel ? '<script src="/static/waterlevel.js"></script>\n' : ''}${m.streets ? '<script src="/static/streets.js"></script>\n' : ''}${m.parcels ? '<script src="/static/parcels.js"></script>\n' : ''}${m.combo ? '<script src="/static/combo.js"></script>\n' : ''}${m.parcelMap ? '<script src="/static/parcelmap.js"></script>\n' : ''}<script src="/static/mapgl.js"></script>${m.submissions ? '\n<script src="/static/submit.js"></script>' : ''}
 </body>
 </html>
 `;
@@ -388,6 +388,23 @@ rmSync(OUT, { recursive: true, force: true });
 cpSync(join('src', 'static'), join(OUT, 'static'), { recursive: true });
 writeFileSync(join(OUT, 'static', 'data', 'street-labels.json'), streetLabels);
 writeFileSync(join(OUT, 'static', 'data', 'civic-labels.json'), civicLabels);
+// Each address's spot is its number on the building (civic-numbers.json), not the Province's address point, which often sits
+// out by the road: the Address Lookup and Navigation start there (Derek 2026-12-16). Two numbers with one address (one on
+// each piece of a lot): the one nearest the address point. No number (29 addresses): the address point stays.
+{
+  const data = JSON.parse(readFileSync(join('src', 'static', 'data', 'lookup.json'), 'utf8'));
+  const spots = new Map();
+  for (const [t, x, y, street] of JSON.parse(readFileSync(join('src', 'static', 'data', 'civic-numbers.json'), 'utf8'))) {
+    const key = `${t} ${street}`;
+    spots.set(key, [...(spots.get(key) || []), [x, y]]);
+  }
+  const [iNo, iSt, iLon, iLat] = ['no', 'street', 'lon', 'lat'].map((f) => data.fields.indexOf(f));
+  for (const r of data.addresses) {
+    const near = spots.get(`${r[iNo]} ${data.streets[r[iSt]]}`);
+    if (near) [r[iLon], r[iLat]] = near.reduce((b, p) => (Math.hypot(p[0] - r[iLon], p[1] - r[iLat]) < Math.hypot(b[0] - r[iLon], b[1] - r[iLat]) ? p : b));
+  }
+  writeFileSync(join(OUT, 'static', 'data', 'lookup.json'), JSON.stringify(data));
+}
 // Every Stratford civic address, one "slug|12 Keppoch Road" per line, from the Address Lookup data. The photo submissions
 // form suggests from it and the Worker checks against it (a text search, so it stays well inside the Worker's CPU limit).
 {
@@ -399,7 +416,8 @@ writeFileSync(join(OUT, 'static', 'data', 'civic-labels.json'), civicLabels);
 writePage('', page({ title: `${site.name} | maps of Stratford, PEI`, description: site.tagline, path: '/', body: homeBody }));
 writePage('about', page({ title: `About | ${site.name}`, description: 'About Stratford Maps, an independent mapping project.', path: '/about', body: aboutBody }));
 writePage('lookup', page({ title: `Address Lookup | ${site.name}`, description: 'Look up your Stratford address: blue bag day, councillors, MLA, MP, zoning, flood risk and more.', path: '/lookup', body: lookupBody,
-  bodyAttrs: ' data-lookup="/static/data/lookup.json"', scripts: `<script>window.LOOKUP_INFO = ${JSON.stringify(lookup)};</script>
+  bodyAttrs: ' data-lookup="/static/data/lookup.json"', scripts: `<script>window.LOOKUP_INFO = ${JSON.stringify(lookup)}; window.WALK_ROUTE = ${JSON.stringify(maps.find((m) => m.slug === 'walking').route)};</script>
+<script src="/static/walkcore.js"></script>
 <script src="/static/lookup.js"></script>
 ` }));
 writePage('reports', page({ title: `Reports | ${site.name}`, description: 'A closer look at information from the Town of Stratford.', path: '/reports', body: reportsBody }));
