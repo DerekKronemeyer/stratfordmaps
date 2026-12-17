@@ -169,20 +169,22 @@ const reportLink = (r) => `  <li><a class="resource" href="/reports/${esc(r.slug
 
 const reportsBody = `<article class="prose">
 <h1>Reports</h1>
-<p>A closer look at information from the Town, laid out so it&rsquo;s easier to follow.</p>
+<p>A closer look at information from the Town, laid out so it&rsquo;s easier to follow. These reports are my own work. <strong>The Town of Stratford has not reviewed or endorsed them.</strong></p>
 <ul class="resources">
 ${reports.map(reportLink).join('\n')}
 </ul>
 </article>`;
 
 // A report's page is src/reports/<slug>.html (with {{title}}, {{published}}, {{facebook}}) plus /static/reports/<slug>.js if present; otherwise a stub.
+// The Town asked (Dec 2026) that every report say it has not reviewed or endorsed it, so the date line always carries that note.
+const publishedLine = (r) => `<p class="muted small">${published(r)}<br>The Town of Stratford has not reviewed or endorsed this report.</p>`;
 const reportBody = (r) => {
   const file = join('src', 'reports', `${r.slug}.html`);
-  if (existsSync(file)) return readFileSync(file, 'utf8').replaceAll('{{title}}', esc(r.title)).replaceAll('{{published}}', published(r)).replaceAll('{{facebook}}', esc(site.facebookUrl));
+  if (existsSync(file)) return readFileSync(file, 'utf8').replaceAll('<p class="muted small">{{published}}</p>', publishedLine(r)).replaceAll('{{title}}', esc(r.title)).replaceAll('{{published}}', published(r)).replaceAll('{{facebook}}', esc(site.facebookUrl));
   return `<article class="prose">
 <p class="muted small"><a href="/reports">Reports</a></p>
 <h1>${esc(r.title)}</h1>
-<p class="muted small">${published(r)}</p>
+${publishedLine(r)}
 <p>${esc(r.description)} It isn&rsquo;t ready yet.</p>
 </article>`;
 };
