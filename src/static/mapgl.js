@@ -48,7 +48,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
   const ESRI = { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Imagery &copy; Esri, Vantor, City of Charlottetown, Earthstar Geographics' };
   const UPEI_FULL = [2020, 2000, 1968];   // made from UPEI's finished pictures; the others are stitched here at zoom 17
   const oldPhotos = (y) => ({
-    name: `Aerial ${y}`, tiles: [`https://tiles.stratfordmaps.ca/aerial-${y}/{z}/{x}/{y}.webp`], minzoom: 12, maxzoom: UPEI_FULL.includes(y) ? 18 : 17,
+    name: `Aerial ${y}`, tiles: [`https://tiles.stratfordmaps.ca/aerial-${y === 1974 ? '1974b' : y}/{z}/{x}/{y}.webp`], minzoom: 12, maxzoom: UPEI_FULL.includes(y) ? 18 : 17,
     bounds: [2010, ...UPEI_FULL].includes(y) ? [-63.1357, 46.1836, -63.0231, 46.2501] : [-63.135, 46.185, -63.025, 46.25], under: 'aerial',
     attribution: [1974, 1990, 2010].includes(y) ? `Imagery &copy; Government of Prince Edward Island (${y})` : `Imagery (${y}) GeoPEI, The GeoREACH Lab, UPEI; photos courtesy Natural Resources Canada / Government of Prince Edward Island`,
   });
