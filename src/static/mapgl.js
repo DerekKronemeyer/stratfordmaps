@@ -325,7 +325,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     let view = 'dots';
     // `views` in maps.json (Watershed): tabs at the top of the Map key, each with its own layers (`layers`, all ticked
     // when the tab opens; "all" = every layer, starting as uMap has them), `locked` layers shown without a tick, and an
-    // optional `tool` (flow = Trace Water, route = Navigation, water = the Flooding tab's water height slider, walkheat = the Walking map's Heatmap).
+    // optional `tool` (flow = Trace Water, route = Navigation, water = the Flooding tab's water height slider, erosion = the Erosion tab, walkheat = the Walking map's Heatmap).
     const views = cfg.views || null;
     if (views) view = (views.find((v) => v.key === params.get('view')) || views[0]).key; // ?view=navigation opens that tab
     const viewDef = () => views?.find((v) => v.key === view);
@@ -336,6 +336,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     let flow = null; // Trace Water (flow.js), set once the map loads
     let route = null; // Navigation (route.js), set once the map loads
     let water = null; // Water height slider (waterlevel.js), set once the map loads
+    let erosion = null; // Shoreline change (erosion.js), set once the map loads
     let walkHeat = null; // Walking map Heatmap tab (walkheat.js), set once the map loads
     const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
@@ -776,6 +777,9 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
       // Water height (`waterLevel` in maps.json, waterlevel.js): shading drawn over the map's own layers.
       water = cfg.waterLevel && window.WaterLevelTool ? window.WaterLevelTool(map, cfg.waterLevel) : null;
       if (views && viewDef().tool === 'water') { water?.setActive(true); renderKey(); }
+      // Shoreline change (`erosion` in maps.json, erosion.js): old air photos, traced shorelines and rates.
+      erosion = cfg.erosion && window.ErosionTool ? window.ErosionTool(map, cfg.erosion) : null;
+      if (views && viewDef().tool === 'erosion') { erosion?.setActive(true); renderKey(); }
       // Walking Heatmap (`walkHeatmap` in maps.json, walkheat.js): scores worked out at build time, drawn over the map.
       walkHeat = cfg.walkHeatmap && window.WalkHeatTool ? window.WalkHeatTool(map, cfg.walkHeatmap) : null;
       if (views && viewDef().tool === 'walkheat') { walkHeat?.setActive(true); renderKey(); }
@@ -1209,6 +1213,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (views && viewDef().tool === 'flow') flow?.mount(keyPanel.querySelector('.view-tool')); // Trace Water's note sits in the Map key
       if (views && viewDef().tool === 'route') route?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'water') water?.mount(keyPanel.querySelector('.view-tool'));
+      if (views && viewDef().tool === 'erosion') erosion?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'walkheat') walkHeat?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'parcels') pm?.mount(keyPanel.querySelector('.view-tool'));
       syncAll();
@@ -1302,6 +1307,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         flow?.setActive(viewDef().tool === 'flow');
         route?.setActive(viewDef().tool === 'route');
         water?.setActive(viewDef().tool === 'water');
+        erosion?.setActive(viewDef().tool === 'erosion');
         walkHeat?.setActive(viewDef().tool === 'walkheat');
         pm?.setTab(view);
         applyMute();

@@ -55,19 +55,17 @@ window.WaterLevelTool = function (map, opt) {
   const el = document.createElement('div');
   el.className = 'water-level';
   function render() {
-    el.innerHTML = `<p class="wl-lead">Drag to raise the water and see which land in Stratford sits at or below that height.</p>
-<div class="wl-row"><span>Water height</span><strong>${level > 0 ? `${fmt(level)} above sea level` : 'Sea level'}</strong></div>
+    el.innerHTML = `<div class="wl-row"><span>Water height</span><strong>${level > 0 ? `${fmt(level)} above sea level` : 'Sea level'}</strong></div>
 <input type="range" min="0" max="${MAX}" step="0.1" value="${level}" aria-label="Water height above sea level, in metres">
 <div class="wl-ticks">${marks.map((k) => `<span style="left:${pct(k.m)}"></span>`).join('')}</div>
 <div class="wl-marks">${marks.map((k) => `<button type="button" data-wl="${k.m}" aria-pressed="${Math.abs(level - k.m) < 0.05}">${k.label} <span>${fmt(k.m)}</span></button>`).join('')}</div>
-<p class="wl-acres"${level > 0 && z ? '' : ' style="visibility:hidden"'}>About ${acres.toLocaleString()} acres of Stratford</p>
-<p class="wl-caveat">This shades all land at or below the height, including low spots behind roads that the sea may not reach. It isn't a forecast for any year. Heights are metres above mean sea level (CGVD2013), from Natural Resources Canada's 2020 ground elevation model.</p>${[].concat(opt.note || []).map((t) => `<p class="wl-caveat">${t}</p>`).join('')}`;
+<p class="wl-acres"${level > 0 && z ? '' : ' style="visibility:hidden"'}>About ${acres.toLocaleString()} acres of Stratford at or below this height</p>`;
   }
   function set(m) {
     level = Math.max(0, Math.min(MAX, m));
     draw();
     el.querySelector('.wl-row strong').textContent = level > 0 ? `${fmt(level)} above sea level` : 'Sea level';
-    el.querySelector('.wl-acres').textContent = `About ${acres.toLocaleString()} acres of Stratford`;
+    el.querySelector('.wl-acres').textContent = `About ${acres.toLocaleString()} acres of Stratford at or below this height`;
     el.querySelector('.wl-acres').style.visibility = level > 0 && z ? '' : 'hidden';
     el.querySelectorAll('[data-wl]').forEach((b) => b.setAttribute('aria-pressed', String(Math.abs(level - Number(b.dataset.wl)) < 0.05)));
   }

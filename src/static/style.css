@@ -338,6 +338,15 @@ body.site { overflow-x: clip; }
 .map-panel .wl-marks button[aria-pressed="true"] { color: var(--text); background: var(--surface-hover); border-color: #7E57C2; }
 .map-panel .wl-acres { margin: 8px 0 0; font-size: 0.85rem; }
 .map-panel .wl-caveat { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
+.map-panel .erosion { margin-top: 12px; }
+.map-panel .er-check { display: flex; gap: 8px; align-items: center; margin: 10px 0 6px; font-size: 0.88rem; }
+.map-panel .er-bar { height: 8px; margin: 0 0 4px 24px; border-radius: 4px; }
+.map-panel .er-ticks { position: relative; height: 2.4em; margin: 0 8px 8px 24px; font-size: 0.75rem; color: var(--muted); }
+.map-panel .er-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.map-panel .er-ends { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 10px 24px; font-size: 0.75rem; color: var(--muted); line-height: 1.3; }
+.map-panel .er-ends span:nth-child(2) { text-align: center; }
+.map-panel .er-ends span:last-child { text-align: right; }
+.map-panel .er-summary { margin: 8px 0 4px; font-size: 0.88rem; line-height: 1.45; }
 .bg-ctrl .bg-btn { display: grid; place-items: center; color: var(--text); }
 .reset-ctrl .reset-btn { display: grid; place-items: center; color: var(--text); }
 .reset-ctrl svg { transform-origin: 50% 50%; }
