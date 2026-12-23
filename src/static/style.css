@@ -352,6 +352,7 @@ body.site { overflow-x: clip; }
 .reset-ctrl svg { transform-origin: 50% 50%; }
 .bg-menu { position: absolute; top: 0; right: calc(100% + 8px); display: flex; flex-direction: column; min-width: 120px; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .bg-menu[hidden] { display: none; }
+.bg-menu hr { width: calc(100% - 12px); margin: 4px 6px; border: 0; border-top: 1px solid var(--border); }
 .bg-menu button { font: inherit; font-size: 0.9rem; text-align: left; white-space: nowrap; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
 .bg-menu button:hover { background: var(--surface-hover); }
 .bg-menu button[aria-checked="true"] { color: var(--accent); font-weight: 600; }
