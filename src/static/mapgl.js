@@ -46,10 +46,11 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
   // ---------- Backgrounds ----------
 
   const ESRI = { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attribution: 'Imagery &copy; Esri, Vantor, City of Charlottetown, Earthstar Geographics' };
+  const UPEI_FULL = [2020, 2000, 1968];   // made from UPEI's finished pictures; the others are stitched here at zoom 17
   const oldPhotos = (y) => ({
-    name: `Aerial ${y}`, tiles: [`https://tiles.stratfordmaps.ca/aerial-${y}/{z}/{x}/{y}.webp`], minzoom: 12, maxzoom: y < 1960 ? 17 : 18,
-    bounds: y < 1960 ? [-63.135, 46.185, -63.025, 46.25] : [-63.1357, 46.1836, -63.0231, 46.2501], under: 'aerial',
-    attribution: `Imagery (${y}) GeoPEI, The GeoREACH Lab, UPEI; photos courtesy Natural Resources Canada / Government of Prince Edward Island`,
+    name: `Aerial ${y}`, tiles: [`https://tiles.stratfordmaps.ca/aerial-${y}/{z}/{x}/{y}.webp`], minzoom: 12, maxzoom: UPEI_FULL.includes(y) ? 18 : 17,
+    bounds: [2010, ...UPEI_FULL].includes(y) ? [-63.1357, 46.1836, -63.0231, 46.2501] : [-63.135, 46.185, -63.025, 46.25], under: 'aerial',
+    attribution: [1974, 1990, 2010].includes(y) ? `Imagery &copy; Government of Prince Edward Island (${y})` : `Imagery (${y}) GeoPEI, The GeoREACH Lab, UPEI; photos courtesy Natural Resources Canada / Government of Prince Edward Island`,
   });
   const bases = {
     // Esri's aerial is not offered in the menu: it only fills in around the Town's photos (`under`).
@@ -60,7 +61,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     town2025: { name: 'Aerial 2025', tiles: ['https://tiles.stratfordmaps.ca/aerial-2025b/{z}/{x}/{y}.webp'], minzoom: 12, maxzoom: 18, bounds: [-63.1336, 46.1837, -63.0181, 46.2502], attribution: 'Imagery &copy; Town of Stratford, from the Province of PEI (2025)', under: 'aerial' },
     aerial2020: oldPhotos(2020),
     town2018: { name: 'Aerial 2018 (detailed)', tiles: ['https://tiles.stratfordmaps.ca/aerial-2018/{z}/{x}/{y}.webp'], minzoom: 12, maxzoom: 20, bounds: [-63.1335, 46.186, -63.0265, 46.2505], attribution: 'Imagery &copy; Town of Stratford (2018)', under: 'aerial' },
-    ...Object.fromEntries([2000, 1968, 1958, 1935].map((y) => [`aerial${y}`, oldPhotos(y)])),
+    ...Object.fromEntries([2010, 2000, 1990, 1974, 1968, 1958, 1935].map((y) => [`aerial${y}`, oldPhotos(y)])),
     streets: { name: 'OSM Light', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
     // OpenStreetMap's own tiles, colours flipped and muted so bright layers stand out. No key, same source as Streets.
     dark: { name: 'OSM Dark', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', paint: { 'raster-brightness-min': 1, 'raster-brightness-max': 0, 'raster-hue-rotate': 180, 'raster-saturation': -0.85, 'raster-contrast': 0.1 } },
