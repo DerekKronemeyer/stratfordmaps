@@ -310,7 +310,7 @@ body.site { overflow-x: clip; }
 .cmp-years { display: flex; }
 .cmp-years button { flex: 1 1 0; min-width: 0; padding: 4px 0; font: inherit; font-size: 0.85rem; font-weight: 600; text-align: center; color: var(--muted); background: none; border: 0; cursor: pointer; }
 .cmp-years button.on { color: var(--text); }
-@media (max-width: 700px) { .cmp-line { gap: 6px; padding: 8px; } .cmp-years button { font-size: 0.7rem; } }
+@media (max-width: 700px) { .cmp-line { gap: 6px; padding: 8px; } .cmp-years { padding-bottom: 16px; } .cmp-years button { font-size: 0.75rem; } .cmp-years button:nth-child(even) { position: relative; top: 16px; } }
 .cmp-picks select { width: 176px; padding: 8px 10px; font: inherit; font-size: 0.95rem; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.35); cursor: pointer; }
 .bg-ctrl { position: relative; }
 /* Trace Water (Watershed): a mode button beside Info, and its note bottom left. */
@@ -343,7 +343,6 @@ body.site { overflow-x: clip; }
 .map-panel .pv-unit { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); text-align: center; }
 .map-panel .sv-legend-labels { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
 .flow-note .flow-msg { margin: 0 0 10px; font-size: 0.95rem; line-height: 1.45; }
-.flow-note .flow-caveat { margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
 /* Water height slider (Watershed, Flooding tab; waterlevel.js). */
 .map-panel .water-level { margin-top: 12px; }
 .map-panel .wl-lead { margin: 0 0 10px; font-size: 0.92rem; line-height: 1.45; }
@@ -357,7 +356,6 @@ body.site { overflow-x: clip; }
 .map-panel .wl-marks button span { display: block; font-weight: 600; color: var(--text); }
 .map-panel .wl-marks button[aria-pressed="true"] { color: var(--text); background: var(--surface-hover); border-color: #7E57C2; }
 .map-panel .wl-acres { margin: 8px 0 0; font-size: 0.85rem; }
-.map-panel .wl-caveat { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.4; }
 .map-panel .erosion { margin-top: 12px; }
 .map-panel .er-check { display: flex; gap: 8px; align-items: center; margin: 10px 0 6px; font-size: 0.88rem; }
 .map-panel .er-bar { height: 8px; margin: 0 0 4px 24px; border-radius: 4px; }

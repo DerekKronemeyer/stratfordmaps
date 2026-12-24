@@ -66,10 +66,9 @@ window.WalkHeatTool = function (map, opt) {
   const el = document.createElement('div');
   el.className = 'walk-heat';
   const bar = `linear-gradient(to right, ${ramp.map(([at, c]) => `${c} ${((at - ramp[0][0]) / (1 - ramp[0][0])) * 100}%`).join(', ')})`;
-  el.innerHTML = `<p class="wl-lead">${opt.lead}</p>
+  el.innerHTML = `<p class="wl-lead" hidden></p>
 <fieldset><label class="all-row key-head"><input type="checkbox" data-heat-all aria-label="Select all layers"><span>Layers</span></label>${opt.layers.map((k) => `<label><input type="checkbox" data-heat="${k}"${picked.has(k) ? ' checked' : ''}><span>${LABELS[k] || k}</span></label>`).join('')}</fieldset>
-<div class="wh-scale" style="background:${bar}"></div><div class="wh-ends"><span>Less</span><span>More within a 15 minute walk</span></div>
-${[].concat(opt.notes || []).map((t) => `<p class="wl-caveat">${t}</p>`).join('')}`;
+<div class="wh-scale" style="background:${bar}"></div><div class="wh-ends"><span>Less</span><span>More within a 15 minute walk</span></div>`;
   // The Layers box ticks or clears them all, like the Map key's (mapgl.js); part ticked shows a dash.
   const syncAll = () => {
     const all = el.querySelector('[data-heat-all]');
@@ -94,6 +93,6 @@ ${[].concat(opt.notes || []).map((t) => `<p class="wl-caveat">${t}</p>`).join(''
     if (map.getLayer('walk-heat')) map.setLayoutProperty('walk-heat', 'visibility', on ? 'visible' : 'none');
   };
   tool.mount = (host) => { if (host) host.append(el); };
-  ready.catch(() => { el.querySelector('.wl-lead').textContent = 'The heatmap couldn’t be loaded. Try again later.'; });
+  ready.catch(() => { const p = el.querySelector('.wl-lead'); p.textContent = 'The heatmap couldn’t be loaded. Try again later.'; p.hidden = false; });
   return tool;
 };

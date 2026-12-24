@@ -313,11 +313,8 @@ window.ParcelMap = function (map, data, opt) {
       const sharedLots = [...lots.keys()].filter((k) => k.includes('-'));
       // Empty lots: one row that ticks all three kinds, with ▾ to open the list (like the other maps' layer groups).
       const emptyGroup = () => `<div class="key-group${pm.emptyOpen ? ' open' : ''}"><div class="group-row"><label><input type="checkbox" data-pm-show-group${KINDS.every(([k]) => pm.on[emptyOn(k)]) ? ' checked' : ''}><span class="sw sw-area" style="--c:${KINDS[0][2]}"></span><span>Empty lots</span><span class="layer-count">${n(emptyKind.size)}</span></label><button type="button" class="group-toggle" data-pm-group-toggle aria-expanded="${pm.emptyOpen}" aria-label="${pm.emptyOpen ? 'Hide' : 'Show'} the Empty lots list"><span class="caret" aria-hidden="true">▾</span></button></div><div class="group-list"${pm.emptyOpen ? '' : ' hidden'}>${KINDS.map(([k, label, c]) => layer(emptyOn(k), (info.empty[k] || []).length, c, label)).join('')}</div></div>`;
-      return `<p class="pm-note pm-lines"><b>${n(lots.size)} lots</b><br>${n(Math.round(total()))} acres in all<br>Tap a lot to see its details.</p>
-<fieldset><label class="all-row key-head"><input type="checkbox" data-pm-show-all aria-label="Select all layers"${Object.values(pm.on).every(Boolean) ? ' checked' : ''}><span>Layers</span></label>${layer('gov', gov.size, GOV_C, 'Government land')}${emptyGroup()}${layer('shared', sharedLots.length, SHARED_C, 'Shared parcel ID', 'sw-line')}${info.unparcelled ? layer('open', info.unparcelled.acres, OPEN_C, 'Land with no parcel', 'sw-area', ' acres') : ''}</fieldset>
-${pm.on.open ? `<p class="pm-note pm-sub">Land that isn't part of any parcel, mostly streets and the strips beside them.</p>` : ''}
-${pm.on.shared ? `<p class="pm-note pm-sub">Lots that share a parcel ID, like land split by a road or new house lots that don't have their own parcel ID yet.</p>` : ''}
-${KINDS.some(([k]) => pm.on[emptyOn(k)]) ? `<p class="pm-note pm-sub">Lots with no building and room to build, at least 15 m wide with a way to the road. Government land and parks don't count.</p>` : ''}`;
+      return `<p class="pm-note pm-lines"><b>${n(lots.size)} lots</b><br>${n(Math.round(total()))} acres in all</p>
+<fieldset><label class="all-row key-head"><input type="checkbox" data-pm-show-all aria-label="Select all layers"${Object.values(pm.on).every(Boolean) ? ' checked' : ''}><span>Layers</span></label>${layer('gov', gov.size, GOV_C, 'Government land')}${emptyGroup()}${layer('shared', sharedLots.length, SHARED_C, 'Shared parcel ID', 'sw-line')}${info.unparcelled ? layer('open', info.unparcelled.acres, OPEN_C, 'Land with no parcel', 'sw-area', ' acres') : ''}</fieldset>`;
     }
     if (isTypo(pm.tab)) {
       // The same layer list as Base: a Layers row that ticks them all, then a checkbox, swatch, name and count for each type.
@@ -325,10 +322,10 @@ ${KINDS.some(([k]) => pm.on[emptyOn(k)]) ? `<p class="pm-note pm-sub">Lots with 
       const st = shownTypes(), ac = [...st.keys()].reduce((a, pid) => a + (lots.get(pid)?.ac || 0), 0);
       const seen = new Set([...st.keys()].map(typoKey));
       const row = ([k, label, , color]) => `<label><input type="checkbox" data-pm-type="${k}"${pm.types[k] ? ' checked' : ''}><span class="sw sw-area" style="--c:${color}"></span><span>${label}</span><span class="layer-count">${n((info.types[k] || []).length)}</span><span class="pm-drag" data-pm-drag aria-label="Drag to reorder ${label}" title="Drag to reorder">⠿</span></label>`;
-      const note = 'How each lot is accessed. A lot that fits more than one type takes the colour highest on the list, drag ⠿ to reorder.';
+      const note = 'Highest on the list wins, drag ⠿ to reorder.';
       return `<p class="pm-note pm-result"><b>${n(seen.size)} lots</b> shown, ${n(Math.round(ac))} acres in all.</p>
 <fieldset><label class="all-row key-head"><input type="checkbox" data-pm-type-all aria-label="Select all layers"${items.every(([k]) => pm.types[k]) ? ' checked' : ''}><span>Layers</span></label>${items.map(row).join('')}</fieldset>
-<p class="pm-note pm-sub pm-rule">${note} Residential lots up to 2.5 acres only.</p>`;
+<p class="pm-note pm-sub pm-rule">${note}</p>`;
     }
     // Area and Frontage: the bands as layers (a Layers row that ticks them all, then a row for each), then a bar chart.
     const m = metricKey(), M = METRICS[m], on = pm.bandOn[m], C = M.chart;
@@ -347,7 +344,7 @@ ${KINDS.some(([k]) => pm.on[emptyOn(k)]) ? `<p class="pm-note pm-sub">Lots with 
     const modes = pm.tab === 'frontage' ? `<div class="seg-row pm-modes"><span>Measure</span><div class="seg">${[['m', 'Metres'], ['acre', 'Per acre']].map(([v, label]) => `<button type="button" data-pm-mode="${v}" aria-pressed="${pm.frontMode === v}">${label}</button>`).join('')}</div></div>` : '';
     return `${modes}<p class="pm-note pm-result"><b>${n(shown.length)} lots</b> shown${shown.length < all.length ? ` (${Math.round((100 * shown.length) / all.length)}% of all lots)` : ''}, ${n(Math.round(shown.reduce((a, l) => a + l.jac, 0)))} acres in all.</p>
 <fieldset><label class="all-row key-head"><input type="checkbox" data-pm-aband-all aria-label="Select all layers"${on.size === M.bands.length ? ' checked' : ''}><span>Layers</span></label>${M.bands.map(row).join('')}</fieldset>
-${pm.tab === 'frontage' ? `<div class="feature-legend-row"><span class="pm-line-sw" style="background:${FRONT_LINE}"></span><span>Frontage: the edge that doesn't touch another lot or the water</span></div>` : ''}
+${pm.tab === 'frontage' ? `<div class="feature-legend-row"><span class="pm-line-sw" style="background:${FRONT_LINE}"></span><span>Frontage</span></div>` : ''}
 <div class="pm-rule">${chart}</div>`;
   }
   // Add up (every tab): a switch, then the picked lots' totals.

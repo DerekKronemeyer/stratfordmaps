@@ -116,8 +116,7 @@ window.FlowTool = function (map, opt) {
   function renderNote() {
     note.innerHTML = `<div class="filters-head"><span class="key-head">Trace Water</span><button type="button" class="reset-btn" data-flow-close>Close</button></div>
 <p class="flow-msg">${message || 'Click anywhere on the map to see where rain falling there runs downhill.'}</p>
-${resList.length > 1 ? `<div class="seg-row"><span>Detail</span><div class="seg">${resList.map((r) => `<button type="button" data-flow-res="${r}" aria-pressed="${r === res}">${r.replace('m', ' m')}</button>`).join('')}</div></div>` : ''}
-<p class="flow-caveat">A rough guide from the shape of the ground in 2020. Storm sewers and culverts are not modelled, so where a street has storm drains the water really goes underground.</p>`;
+${resList.length > 1 ? `<div class="seg-row"><span>Detail</span><div class="seg">${resList.map((r) => `<button type="button" data-flow-res="${r}" aria-pressed="${r === res}">${r.replace('m', ' m')}</button>`).join('')}</div></div>` : ''}`;
   }
   async function trace(lngLat) {
     const id = ++busy;

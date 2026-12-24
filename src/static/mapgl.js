@@ -52,6 +52,12 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     bounds: [2010, ...UPEI_FULL].includes(y) ? [-63.1357, 46.1836, -63.0231, 46.2501] : [-63.135, 46.185, -63.025, 46.25], under: 'aerial',
     attribution: [1974, 1990, 2010].includes(y) ? `Imagery &copy; Government of Prince Edward Island (${y})` : `Imagery (${y}) GeoPEI, The GeoREACH Lab, UPEI; photos courtesy Natural Resources Canada / Government of Prince Edward Island`,
   });
+  // The Town's old land maps, cut into tiles by jobs/erosion/backgrounds.py. Only on the map with the Compare slider.
+  // They have their own names written on them, so today's street names and civic numbers stay off (`ownNames`).
+  const landMap = (y) => ({
+    name: `Map ${y}`, tiles: [`https://tiles.stratfordmaps.ca/map-${y}/{z}/{x}/{y}.webp`], minzoom: 12, maxzoom: 17,
+    bounds: [-63.127, 46.1907, -63.0307, 46.245], under: 'aerial', ownNames: true, attribution: `${y} map: Town of Stratford`,
+  });
   const bases = {
     // Esri's aerial is not offered in the menu: it only fills in around the Town's photos (`under`).
     aerial: { name: 'Aerial', tiles: [ESRI.url], maxzoom: 18, attribution: ESRI.attribution, hidden: true },
@@ -62,6 +68,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     aerial2020: oldPhotos(2020),
     town2018: { name: 'Aerial 2018 (detailed)', tiles: ['https://tiles.stratfordmaps.ca/aerial-2018/{z}/{x}/{y}.webp'], minzoom: 12, maxzoom: 20, bounds: [-63.1335, 46.186, -63.0265, 46.2505], attribution: 'Imagery &copy; Town of Stratford (2018)', under: 'aerial' },
     ...Object.fromEntries([2010, 2000, 1990, 1974, 1968, 1958, 1935].map((y) => [`aerial${y}`, oldPhotos(y)])),
+    ...(cfg.compare ? { map1915: landMap(1915), map1880: landMap(1880) } : {}),
     streets: { name: 'OSM Light', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
     // OpenStreetMap's own tiles, colours flipped and muted so bright layers stand out. No key, same source as Streets.
     dark: { name: 'OSM Dark', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], maxzoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', paint: { 'raster-brightness-min': 1, 'raster-brightness-max': 0, 'raster-hue-rotate': 180, 'raster-saturation': -0.85, 'raster-contrast': 0.1 } },
@@ -87,7 +94,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
   const baseShown = (k, picked) => k === picked || bases[picked]?.under === k;
   // Our own street names (Streets map's Roads, built into street-labels.json) go over the aerials only:
   // the OpenStreetMap backgrounds already have names in their tiles.
-  const namesShown = (picked) => !/tile\.openstreetmap\.org/.test(bases[picked].tiles?.[0] || '');
+  const namesShown = (picked) => !bases[picked].ownNames && !/tile\.openstreetmap\.org/.test(bases[picked].tiles?.[0] || '');
   // White names with a dark edge over the aerials; dark grey with a white edge on OSM Clean's light greys.
   const NAME_PAINT = (picked) => (bases[picked].vector ? { 'text-color': '#5f6266', 'text-halo-color': 'rgba(255, 255, 255, 0.9)' } : { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0, 0, 0, 0.8)' });
   // Names follow the street and grow as you zoom in. Main roads (r 0) show from the town view, other streets
@@ -414,6 +421,9 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     });
     const setBase = (m, picked) => {
       for (const k of Object.keys(bases)) for (const id of baseLayerIds(k)) m.setLayoutProperty(id, 'visibility', baseShown(k, picked) ? 'visible' : 'none');
+      setNames(m, picked);
+    };
+    const setNames = (m, picked) => {
       if (m.getLayer('street-names')) {
         m.setLayoutProperty('street-names', 'visibility', namesShown(picked) ? 'visible' : 'none');
         for (const [prop, v] of Object.entries(NAME_PAINT(picked))) m.setPaintProperty('street-names', prop, v);
@@ -461,7 +471,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     let compare = null, compareMode = params.get('view') === 'timeline' ? 'timeline' : 'slider';
     // `compare` in maps.json (Historical Aerial Photos): a slider with a background picker for each side (compare.js) instead.
     // The Map key switches between that slider and a timeline; ?view=timeline opens on the timeline.
-    if (cfg.compare) map.once('load', () => { compare = window.CompareTool(map, cfg.compare, { bases, styleFor, setBase }); compare.setMode(compareMode); });
+    if (cfg.compare) map.once('load', () => { compare = window.CompareTool(map, cfg.compare, { bases, styleFor, setBase, setNames }); compare.setMode(compareMode); });
     else map.addControl(new BackgroundControl(), 'top-right');
     // Reset view: a compass under the Background button. Its needle turns with the map; a click puts north up and looks straight down.
     class ResetViewControl {

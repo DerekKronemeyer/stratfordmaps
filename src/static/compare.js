@@ -1,10 +1,10 @@
-// Historical Aerial Photos: a compare slider and a timeline of the aerials; the Map key switches between them.
+// Historical Aerial Photos: a compare slider and a timeline of the aerials and two old land maps; the Map key switches between them.
 // Compare slider: one background on each side of a bar you drag across the map.
 // The main map shows the right side. A second, see-only map on top shows the left side, cut off at the bar, and follows
 // the main map's every move.
 // Timeline: the main map alone, with a slider and a Play button along the bottom that step through the years.
-// mapgl.js calls window.CompareTool(map, cfg.compare, { bases, styleFor, setBase }).
-window.CompareTool = function (map, opt, { bases, styleFor, setBase }) {
+// mapgl.js calls window.CompareTool(map, cfg.compare, { bases, styleFor, setBase, setNames }).
+window.CompareTool = function (map, opt, { bases, styleFor, setBase, setNames }) {
   const box = map.getContainer();
   const canvases = map.getCanvasContainer();
   let split = 0.5;
@@ -54,7 +54,7 @@ window.CompareTool = function (map, opt, { bases, styleFor, setBase }) {
   });
   place();
 
-  // The year on each side: the aerials from the Background menu on the other maps, in the same order (newest first).
+  // The year on each side: the aerials from the Background menu on the other maps, in the same order (newest first), then the old land maps.
   const keys = Object.keys(bases).filter((k) => bases[k].under === 'aerial');
   const options = (on) => keys.map((k) => `<option value="${k}"${k === on ? ' selected' : ''}>${bases[k].name}</option>`).join('');
   const picks = document.createElement('div');
@@ -109,6 +109,7 @@ window.CompareTool = function (map, opt, { bases, styleFor, setBase }) {
     clearTimeout(fadeTimer);
     const from = shown;
     shown = i;
+    setNames(map, years[i]);
     years.forEach((_, k) => { if (k !== i && k !== from) opacity(k, 0, 0); });
     if (from === null || from === i) { opacity(i, 1, 0); return; }
     opacity(i, 1, i < from ? FADE : 0);

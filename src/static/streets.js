@@ -149,7 +149,7 @@ window.StreetsView = function (map, data, opt) {
     const seg = (what, pairs, on) => `<div class="seg">${pairs.map(([v, label]) => `<button type="button" data-sv="${what}" data-v="${v}" aria-pressed="${on === v}">${label}</button>`).join('')}</div>`;
     const unit = traffic ? 'households' : homes ? 'homes' : 'buildings';
     const top = traffic
-      ? `<p class="sv-hint sv-hint--lead">${sv.dest ? 'Click the map to move the destination.' : 'Click anywhere in Stratford to pick a destination.'} Every household drives there by the quickest route, using main roads where they can; each street shows how many households pass along it.</p>`
+      ? `<p class="sv-hint sv-hint--lead">${sv.dest ? 'Click the map to move the destination.' : 'Click anywhere in Stratford to pick a destination.'}</p>`
       : `<div class="seg-row"><span>Count</span>${seg('count', [['homes', 'Homes'], ['bldgs', 'Buildings']], homes ? 'homes' : 'bldgs')}</div>
 <div class="seg-row"><span>Measure</span>${seg('measure', [['total', 'Total'], ['per100', 'Per 100 m']], per ? 'per100' : 'total')}</div>`;
     return `<fieldset class="sv-modes">${top}
