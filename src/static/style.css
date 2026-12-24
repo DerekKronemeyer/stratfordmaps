@@ -292,6 +292,26 @@ body.site { overflow-x: clip; }
 .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--bg); }
 .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--bg); }
 
+/* Compare slider (Historical Aerial Photos, compare.js) */
+.cmp-pane.maplibregl-map { position: absolute; top: 0; left: 0; pointer-events: none; }
+.cmp-bar { position: absolute; top: 0; bottom: 0; z-index: 1; width: 44px; margin-left: -22px; cursor: ew-resize; touch-action: none; background: linear-gradient(90deg, transparent 20px, #fff 20px, #fff 24px, transparent 24px); filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
+.cmp-grip { position: absolute; top: 50%; left: 0; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: #fff; color: #1f2125; }
+.cmp-grip:focus { outline: none; }
+.cmp-grip:focus-visible { box-shadow: 0 0 0 3px var(--accent); }
+.cmp-picks { position: absolute; bottom: 34px; left: 50%; z-index: 2; display: flex; gap: 8px; transform: translateX(-50%); }
+.cmp-picks[hidden], .cmp-line[hidden] { display: none; }
+.mode-toggle--only { margin-bottom: 0; }
+/* Timeline: Play and a slider with the years under it */
+.cmp-line { position: absolute; bottom: 34px; left: 50%; z-index: 2; display: flex; align-items: center; gap: 12px; width: min(680px, calc(100% - 20px)); box-sizing: border-box; padding: 10px 14px; transform: translateX(-50%); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.cmp-play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: var(--text); background: var(--surface-hover); border: 1px solid var(--border); border-radius: 50%; cursor: pointer; }
+.cmp-track { flex: 1; min-width: 0; }
+/* Each year is a tenth of the width; the slider is inset so its knob stops over the middle of each one */
+.cmp-track input { display: block; width: calc(90% + 16px); margin: 0 calc(5% - 8px); height: 24px; accent-color: var(--accent); cursor: pointer; }
+.cmp-years { display: flex; }
+.cmp-years button { flex: 1 1 0; min-width: 0; padding: 4px 0; font: inherit; font-size: 0.85rem; font-weight: 600; text-align: center; color: var(--muted); background: none; border: 0; cursor: pointer; }
+.cmp-years button.on { color: var(--text); }
+@media (max-width: 700px) { .cmp-line { gap: 6px; padding: 8px; } .cmp-years button { font-size: 0.7rem; } }
+.cmp-picks select { width: 176px; padding: 8px 10px; font: inherit; font-size: 0.95rem; font-weight: 600; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.35); cursor: pointer; }
 .bg-ctrl { position: relative; }
 /* Trace Water (Watershed): a mode button beside Info, and its note bottom left. */
 .map-buttons button[aria-pressed="true"] { background: var(--surface-hover); color: #5fd8ff; border-color: #5fd8ff; }

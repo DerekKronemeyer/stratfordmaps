@@ -392,31 +392,42 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     // A map can pick its own starting background in maps.json ("background": "dark").
     const startBase = bases[cfg.background] ? cfg.background : /World_Imagery|aerial|satellite/i.test(`${data.basemap?.url} ${data.basemap?.name}`) || !data.basemap ? 'town2025' : 'streets';
 
+    // The map's style with one background showing, and a switch to another (`m` is the main map, or the Compare slider's left one).
+    const styleFor = (picked) => ({
+      version: 8,
+      // Fonts for the street names: Noto Sans Bold, Latin letters only (/static/fonts/label/0-255.pbf).
+      glyphs: `${location.origin}/static/fonts/{fontstack}/{range}.pbf`,
+      sources: {
+        ...Object.fromEntries(Object.entries(bases).map(([k, b]) => [`base-${k}`, b.vector ? { type: 'vector', url: b.vector, attribution: b.attribution } : { type: 'raster', tiles: b.tiles, tileSize: 256, minzoom: b.minzoom || 0, maxzoom: b.maxzoom, ...(b.bounds ? { bounds: b.bounds } : {}), attribution: b.attribution }])),
+        ...(cfg.streetLabels ? { 'street-names': { type: 'geojson', data: new URL(cfg.streetLabels, location.href).href } } : {}),
+        ...(cfg.civicLabels ? { 'civic-numbers': { type: 'geojson', data: new URL(cfg.civicLabels, location.href).href } } : {}),
+      },
+      // Map layers are added on top later, so the names sit over the photos and under the map's own lines and pins.
+      layers: [
+        { id: 'bg', type: 'background', paint: { 'background-color': '#2a2d32' } },
+        ...Object.keys(bases).flatMap((k) => (bases[k].vector
+          ? bases[k].layers.map((l) => ({ ...l, id: `base-${k}-${l.id}`, ...(l.type === 'background' ? {} : { source: `base-${k}` }), layout: { ...(l.layout || {}), visibility: baseShown(k, picked) ? 'visible' : 'none' } }))
+          : [{ id: `base-${k}`, type: 'raster', source: `base-${k}`, layout: { visibility: baseShown(k, picked) ? 'visible' : 'none' }, ...(bases[k].paint ? { paint: bases[k].paint } : {}) }])),
+        ...(cfg.streetLabels ? [streetNames(picked)] : []),
+        ...(cfg.civicLabels ? [civicNumbers(picked)] : []),
+      ],
+    });
+    const setBase = (m, picked) => {
+      for (const k of Object.keys(bases)) for (const id of baseLayerIds(k)) m.setLayoutProperty(id, 'visibility', baseShown(k, picked) ? 'visible' : 'none');
+      if (m.getLayer('street-names')) {
+        m.setLayoutProperty('street-names', 'visibility', namesShown(picked) ? 'visible' : 'none');
+        for (const [prop, v] of Object.entries(NAME_PAINT(picked))) m.setPaintProperty('street-names', prop, v);
+      }
+      if (m.getLayer('civic-numbers')) m.setLayoutProperty('civic-numbers', 'visibility', namesShown(picked) ? 'visible' : 'none');
+    };
+
     const map = new maplibregl.Map({
       container: 'map',
       // uMap (Leaflet) counts zoom in 256px tiles, MapLibre in 512px, so MapLibre's zoom is one lower for the same view.
       center: data.center, zoom: data.zoom - 1, maxZoom: 20,
       ...(fit ? { bounds: fit, fitBoundsOptions: { padding: 24, maxZoom: 15 } } : {}),
       attributionControl: { compact: true },
-      style: {
-        version: 8,
-        // Fonts for the street names: Noto Sans Bold, Latin letters only (/static/fonts/label/0-255.pbf).
-        glyphs: `${location.origin}/static/fonts/{fontstack}/{range}.pbf`,
-        sources: {
-          ...Object.fromEntries(Object.entries(bases).map(([k, b]) => [`base-${k}`, b.vector ? { type: 'vector', url: b.vector, attribution: b.attribution } : { type: 'raster', tiles: b.tiles, tileSize: 256, minzoom: b.minzoom || 0, maxzoom: b.maxzoom, ...(b.bounds ? { bounds: b.bounds } : {}), attribution: b.attribution }])),
-          ...(cfg.streetLabels ? { 'street-names': { type: 'geojson', data: new URL(cfg.streetLabels, location.href).href } } : {}),
-          ...(cfg.civicLabels ? { 'civic-numbers': { type: 'geojson', data: new URL(cfg.civicLabels, location.href).href } } : {}),
-        },
-        // Map layers are added on top later, so the names sit over the photos and under the map's own lines and pins.
-        layers: [
-          { id: 'bg', type: 'background', paint: { 'background-color': '#2a2d32' } },
-          ...Object.keys(bases).flatMap((k) => (bases[k].vector
-            ? bases[k].layers.map((l) => ({ ...l, id: `base-${k}-${l.id}`, ...(l.type === 'background' ? {} : { source: `base-${k}` }), layout: { ...(l.layout || {}), visibility: baseShown(k, startBase) ? 'visible' : 'none' } }))
-            : [{ id: `base-${k}`, type: 'raster', source: `base-${k}`, layout: { visibility: baseShown(k, startBase) ? 'visible' : 'none' }, ...(bases[k].paint ? { paint: bases[k].paint } : {}) }])),
-          ...(cfg.streetLabels ? [streetNames(startBase)] : []),
-          ...(cfg.civicLabels ? [civicNumbers(startBase)] : []),
-        ],
-      },
+      style: styleFor(startBase),
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     if (cfg.combo && window.ComboView) { cv = window.ComboView(map, data, cfg.combo, fillPoints); cv.applyShow(); cv.onLegend = () => renderKey(); }
@@ -437,12 +448,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
         menu.addEventListener('click', (e) => {
           const pick = e.target.closest('[data-base]');
           if (!pick) return;
-          for (const k of Object.keys(bases)) for (const id of baseLayerIds(k)) map.setLayoutProperty(id, 'visibility', baseShown(k, pick.dataset.base) ? 'visible' : 'none');
-          if (map.getLayer('street-names')) {
-            map.setLayoutProperty('street-names', 'visibility', namesShown(pick.dataset.base) ? 'visible' : 'none');
-            for (const [prop, v] of Object.entries(NAME_PAINT(pick.dataset.base))) map.setPaintProperty('street-names', prop, v);
-          }
-          if (map.getLayer('civic-numbers')) map.setLayoutProperty('civic-numbers', 'visibility', namesShown(pick.dataset.base) ? 'visible' : 'none');
+          setBase(map, pick.dataset.base);
           for (const b of menu.querySelectorAll('[data-base]')) b.setAttribute('aria-checked', String(b === pick));
           open(false);
         });
@@ -452,7 +458,11 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
       }
       onRemove() { this.el.remove(); }
     }
-    map.addControl(new BackgroundControl(), 'top-right');
+    let compare = null, compareMode = params.get('view') === 'timeline' ? 'timeline' : 'slider';
+    // `compare` in maps.json (Historical Aerial Photos): a slider with a background picker for each side (compare.js) instead.
+    // The Map key switches between that slider and a timeline; ?view=timeline opens on the timeline.
+    if (cfg.compare) map.once('load', () => { compare = window.CompareTool(map, cfg.compare, { bases, styleFor, setBase }); compare.setMode(compareMode); });
+    else map.addControl(new BackgroundControl(), 'top-right');
     // Reset view: a compass under the Background button. Its needle turns with the map; a click puts north up and looks straight down.
     class ResetViewControl {
       onAdd() {
@@ -1203,6 +1213,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       all.indeterminate = picked.size > 0 && picked.size < comps.size;
     };
     function renderKey() {
+      if (cfg.compare) { keyPanel.innerHTML = `<div class="mode-toggle mode-toggle--only" role="group" aria-label="Map view">${[['slider', 'Slider'], ['timeline', 'Timeline']].map(([k, label]) => `<button type="button" data-compare="${k}" aria-pressed="${compareMode === k}">${label}</button>`).join('')}</div>`; return; }
       const toggle = cfg.components ? `<div class="mode-toggle" role="group" aria-label="Map key view">${[['layers', 'Layers'], ['components', cfg.components.label]].map(([k, label]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${esc(label)}</button>`).join('')}</div>`
         : views ? `<div class="mode-toggle" role="group" aria-label="Map view">${views.map((v) => `<button type="button" data-view="${v.key}" aria-pressed="${view === v.key}">${esc(v.label)}</button>`).join('')}</div>`
         : cfg.combo ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ['parcels', 'Lots']].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>`
@@ -1280,6 +1291,8 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       }
     });
     keyPanel.addEventListener('click', (e) => {
+      const cmpBtn = e.target.closest('[data-compare]');
+      if (cmpBtn) { compareMode = cmpBtn.dataset.compare; compare?.setMode(compareMode); for (const b of keyPanel.querySelectorAll('[data-compare]')) b.setAttribute('aria-pressed', String(b === cmpBtn)); if (narrow) show(null); return; } // phones: the panel covers the timeline
       if (e.target.closest('[data-date-btn]')) { dateMenuOpen = !dateMenuOpen; yearAnchor = null; renderKey(); }
       // Years: the first click shows that year; a second click on another year shows the range between them.
       const yearBtn = e.target.closest('[data-year]');

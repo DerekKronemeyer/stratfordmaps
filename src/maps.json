@@ -142,10 +142,10 @@
    "slug": "aerial-photos",
    "title": "Historical Aerial Photos",
    "category": "cultural",
-   "description": "Find the Province's air photos of Stratford from 1958 to 2020.",
-   "source": "umap",
-   "umap": "aerial-photos_5",
-   "oneLayer": true,
+   "description": "Compare aerial photos of Stratford from 1935 to 2025.",
+   "source": "hub",
+   "background": "town2025",
+   "compare": { "left": "aerial1935", "right": "town2025" },
    "thumb": "/static/thumbs/aerial-photos.jpg"
   },
   {
