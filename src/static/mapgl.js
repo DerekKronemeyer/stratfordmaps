@@ -453,7 +453,17 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
 <div class="bg-menu" role="menu" hidden>${Object.entries(bases).filter(([, b]) => !b.hidden).map(([k, b]) => `${k === 'streets' ? '<hr>' : ''}<button type="button" role="menuitemradio" data-base="${k}" aria-checked="${k === startBase}">${esc(b.name)}</button>`).join('')}</div>`;
         const btn = this.el.querySelector('.bg-btn');
         const menu = this.el.querySelector('.bg-menu');
-        const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); };
+        // The menu opens level with its button. Where that would run off the bottom of the map it moves up, and on a
+        // screen too short for the whole list it scrolls.
+        const fit = () => {
+          if (menu.hidden) return;
+          const GAP = 10, room = map.getContainer().clientHeight - 2 * GAP;
+          menu.style.maxHeight = `${room}px`;
+          const top = this.el.getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top;
+          menu.style.top = `${Math.min(0, GAP + room - menu.offsetHeight - top)}px`;
+        };
+        const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); fit(); if (on) menu.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest' }); };
+        map.on('resize', fit);
         btn.addEventListener('click', () => open(menu.hidden));
         menu.addEventListener('click', (e) => {
           const pick = e.target.closest('[data-base]');
