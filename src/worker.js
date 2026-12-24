@@ -112,6 +112,10 @@ const voteSeason = (env, map) => (SEASONS[map] ? season(env).year : 0);
 // GET /api/votes answers are kept this long in Cloudflare's cache, so most page loads don't touch D1 at all. Someone who
 // votes sees their own count straight away (it comes back from the vote), and the page keeps it over a refresh.
 const COUNTS_CACHE_SECONDS = 15;
+// The browser reuses its copy this long, so refreshing between votes doesn't ask the Worker again (its free plan allows 100,000
+// requests a day). Both added together must stay within the 60 s the pages keep someone's own votes, or their count could drop.
+const COUNTS_BROWSER_SECONDS = 45;
+const countsJson = (body) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', 'cache-control': `private, max-age=${COUNTS_BROWSER_SECONDS}` } });
 
 const vote = async (request, env) => {
   let body;
@@ -136,14 +140,14 @@ const voteCounts = async (url, env, ctx) => {
   const cache = typeof caches === 'undefined' ? null : caches.default; // no cache on the local dev server
   const key = new Request(`${url.origin}/api/votes?map=${encodeURIComponent(map)}`);
   const hit = await cache?.match(key);
-  if (hit) return json(await hit.json());
+  if (hit) return countsJson(await hit.json());
   await tables(env);
   const { results } = await env.DB.prepare('SELECT feature, count FROM vote_totals WHERE map = ? AND season = ?').bind(map, voteSeason(env, map)).all();
   const counts = Object.fromEntries(results.map((r) => [r.feature, r.count]));
   const body = SEASONS[map] ? { counts, season: season(env).year, open: season(env).open } : { counts };
   const keep = new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${COUNTS_CACHE_SECONDS}` } });
   if (cache) ctx.waitUntil(cache.put(key, keep));
-  return json(body);
+  return countsJson(body);
 };
 
 // "12 Keppoch Road" -> "12-keppoch-road", the id a place gets on the map.
