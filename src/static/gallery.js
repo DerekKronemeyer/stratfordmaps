@@ -20,6 +20,7 @@
   const season = cfg.season ? { ...window.SEASON, layer: cfg.season.layer.replace('{year}', window.SEASON.year) } : null;
   const open = !season || season.open;
   const counts = {}, voted = new Set(), sending = new Set();
+  let note = ''; // the line above the grid when there's nothing else to say there: voting closed, or the counts didn't load
   let places = [], sort = 'newest', here = null, rank = new Map();
 
   // "7 Jane Crescent" -> street "Jane Crescent", number 7 (a letter like 12A sorts after 12).
@@ -34,7 +35,7 @@
   // The grid's small copy of a photo (photos/<map>/thumbs/<file>), when the build found one; else the photo itself.
   const thumbs = new Set(cfg.thumbs || []);
   const thumbOf = (src) => { const file = src.slice(src.lastIndexOf('/') + 1); return thumbs.has(file) ? `${src.slice(0, src.lastIndexOf('/'))}/thumbs/${file}` : src; };
-  const voteWords = (n) => `${n} ${n === 1 ? 'vote' : 'votes'}`;
+  const voteWords = (n) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'vote' : 'votes'}`;
 
   const SORTS = {
     street: (a, b) => a.street.localeCompare(b.street) || a.no - b.no || a.letter.localeCompare(b.letter),
@@ -54,7 +55,7 @@
   const voteRow = (id) => {
     if (!open) {
       const n = counts[id] || 0;
-      return `<div class="vote-row"><span class="vote-closed">Voting opens December 1</span>${n ? `<span class="vote-count">${voteWords(n)} in ${season.year}</span>` : ''}</div>`;
+      return n ? `<div class="vote-row"><span class="vote-closed">${voteWords(n)}</span></div>` : ''; // the line above the grid says voting is closed
     }
     const mine = voted.has(id), busy = sending.has(id);
     return `<div class="vote-row"><button type="button" class="vote-btn${mine ? ' done' : ''}${busy ? ' sending' : ''}" data-vote="${esc(id)}"${mine ? ' disabled' : ''}><span class="vote-fill"></span><span class="vote-text">${mine ? '♥ Voted' : busy ? 'Sending…' : '♡ Vote'}</span></button><span class="vote-count">${voteWords(counts[id] || 0)}</span></div>`;
@@ -120,13 +121,13 @@ ${here && sort === 'nearest' ? `    <p class="gal-away">${away(metres(here, p.at
   seg.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-sort]');
     if (!b || b.dataset.sort === sort) return;
-    if (b.dataset.sort !== 'nearest') { status.textContent = ''; return setSort(b.dataset.sort); }
+    if (b.dataset.sort !== 'nearest') { status.textContent = note; return setSort(b.dataset.sort); }
     if (here) return setSort('nearest');
     if (!navigator.geolocation) { status.textContent = 'Your browser can’t share your location.'; return; }
     status.textContent = 'Finding where you are…';
     near.disabled = true;
     navigator.geolocation.getCurrentPosition(
-      (pos) => { here = [pos.coords.longitude, pos.coords.latitude]; status.textContent = ''; near.disabled = false; setSort('nearest'); },
+      (pos) => { here = [pos.coords.longitude, pos.coords.latitude]; status.textContent = note; near.disabled = false; setSort('nearest'); },
       () => { status.textContent = 'Couldn’t get your location. Check that this site is allowed to see it.'; near.disabled = false; },
       { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 },
     );
@@ -248,15 +249,21 @@ ${here && sort === 'nearest' ? `    <p class="gal-away">${away(metres(here, p.at
   for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.sort === sort));
   Promise.all([
     fetch(cfg.data).then((r) => r.json()),
-    fetch(`/api/votes?map=${encodeURIComponent(cfg.map)}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    fetch(`/api/votes?map=${encodeURIComponent(cfg.map)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]).then(([data, v]) => {
-    Object.assign(counts, withSeen(cfg.map, v.counts || {}));
+    Object.assign(counts, withSeen(cfg.map, v?.counts || {}));
+    note = `${open ? '' : `Voting for ${season.year} is closed. `}${!v ? window.countsDown(open ? 'They' : 'The final results') : open ? '' : 'These are the final results.'}`;
+    status.textContent = note;
+    if (!v) { // nothing to sort by
+      seg.querySelector('[data-sort="votes"]').disabled = true;
+      if (sort === 'votes') { sort = 'newest'; for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.sort === sort)); }
+    }
     let added = 0;
     places = data.layers.filter((l) => !season || l.name === season.layer).flatMap((l) => l.features)
       .filter((f) => f.properties.id && f.geometry?.type === 'Point')
       .map((f) => ({ id: f.properties.id, name: f.properties.name || '', at: f.geometry.coordinates, photos: photosOf(f.properties), added: added++, ...parts(f.properties.name || '') }));
     ranks();
-    document.getElementById('gallery-count').textContent = `${places.length} ${places.length === 1 ? 'location' : 'locations'}${season ? ` in ${season.year}` : ''}${open ? '' : ', final results'}`;
+    document.getElementById('gallery-count').textContent = `${places.length} ${places.length === 1 ? 'location' : 'locations'}${season ? ` in ${season.year}` : ''}`;
     if (!places.length) { grid.innerHTML = '<p class="muted">No locations yet.</p>'; return; }
     slideshow.disabled = !places.some((p) => p.photos.length);
     render();

@@ -10,7 +10,7 @@
   if (cfg.season && !window.SEASON.submitOpen) {
     const note = window.SEASON.open
       ? 'New locations closed on December 20, so every house gets a few days of votes. Voting is open until December 24!'
-      : 'New locations can be sent in from December 1 to December 20. See you then!';
+      : 'New locations are closed for the season. You can send in photos again from December 1 to December 20.';
     panel.innerHTML = `<div class="lb-head"><span class="key-head">Add a location</span></div><p class="submit-intro">${note}</p>`;
     return;
   }

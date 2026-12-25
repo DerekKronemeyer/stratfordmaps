@@ -31,7 +31,7 @@
    "slug": "christmas-lights",
    "title": "Christmas Lights",
    "category": "seasonal",
-   "description": "Christmas light displays around town, shared by neighbours. Vote for your favourite.",
+   "description": "Christmas light displays around town, shared by neighbours.",
    "source": "umap",
    "umap": "christmas-lights_19",
    "thumb": "/static/thumbs/christmas-lights.jpg",

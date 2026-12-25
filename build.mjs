@@ -37,14 +37,18 @@ const icons = {
 // `path` (like "/walking") sets the page's address for link previews; `image` is the preview picture.
 // Map pages use their card photo (640x360); other pages fall back to the logo.
 // Seasonal maps (`season` in maps.json, e.g. Christmas Lights) take votes Dec 1 to Dec 24 and new locations Dec 1 to Dec 20, Atlantic time (winners announced Christmas Day). A season is named for
-// its December (Dec 2026 = 2026, still 2026 until Dec 1, 2027); off-season it's the last one that ran. Sets window.SEASON = { year, open, submitOpen }
+// its December (Dec 2026 = 2026, still 2026 until Dec 1, 2027); off-season it's the last one that ran. Sets window.SEASON = { year, open, submitOpen, top }
 // on every page. src/worker.js has the same rule (keep them in step). On the dev site `?today=2027-03-01` pretends it's that day.
 const seasonScript = `window.SEASON = (() => {
   const q = ['127.0.0.1', 'localhost'].includes(location.hostname) && new URLSearchParams(location.search).get('today');
   const atl = new Date((q ? Date.parse(q + 'T12:00:00Z') : Date.now()) - 4 * 3600e3);
   const y = atl.getUTCFullYear(), m = atl.getUTCMonth();
-  return { year: m === 11 ? y : y - 1, open: m === 11 && atl.getUTCDate() <= 24, submitOpen: m === 11 && atl.getUTCDate() <= 20 };
-})();`;
+  return { year: m === 11 ? y : y - 1, open: m === 11 && atl.getUTCDate() <= 24, submitOpen: m === 11 && atl.getUTCDate() <= 20, top: m === 11 };
+})();
+// What voting maps say when the vote counts don't load. The usual cause is D1's daily limit, which resets at 8 pm Atlantic (midnight UTC).
+window.countsDown = (what) => (new Date(Date.now() - 4 * 3600e3).getUTCHours() < 20
+  ? 'The vote counts can’t be shown right now. ' + what + ' will be up after 8:00 pm tonight.'
+  : 'The vote counts didn’t load. Refresh the page in a few minutes to try again.');`;
 const head = ({ title, description, path, image, extraHead = '' }) => `<!doctype html>
 <html lang="en">
 <head>
@@ -124,8 +128,8 @@ ${categories.map((c) => `<section class="category"${c.seasonal ? ' data-seasonal
 ${maps.filter((m) => m.category === c.id).map(card).join('\n')}
   </div>
 </section>`).join('\n')}
-<script>// Off-season, seasonal sections (\`"seasonal": true\` categories) move below all the others. Runs before the page shows.
-if (!SEASON.open) { const all = document.querySelectorAll('section.category'); for (const s of document.querySelectorAll('section[data-seasonal]')) all[all.length - 1].after(s); }</script>`;
+<script>// Seasonal sections (\`"seasonal": true\` categories) are at the top all December; from January 1 they move below all the others. Runs before the page shows.
+if (!SEASON.top) { const all = document.querySelectorAll('section.category'); for (const s of document.querySelectorAll('section[data-seasonal]')) all[all.length - 1].after(s); }</script>`;
 
 // ---------- About and Resources ----------
 
@@ -343,7 +347,7 @@ const networkPage = () => `${head({
 const thumbsOf = (m) => { const dir = join('src', 'static', 'data', 'photos', m.slug, 'thumbs'); return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.jpg')) : []; };
 const galleryPage = (m) => `${head({
   title: `${m.title} Gallery | ${site.name}`,
-  description: `Every photo on the ${m.title} map in one place. Sort by street, newest, nearest or most votes, and vote for your favourites.`,
+  description: `Every photo on the ${m.title} map in one place. Sort by street, newest, nearest or most votes.`,
   path: `/${m.slug}/gallery`,
   image: m.thumb,
 })}

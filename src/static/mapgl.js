@@ -137,16 +137,16 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
   // Seasonal maps (`season` in maps.json): votes go only to places on the season's layer, and only Dec 1 to Dec 24
   // (window.SEASON, set in every page's head by build.mjs). Off-season the counts are the last season's final results.
   const season = cfg.season ? { ...window.SEASON, layer: cfg.season.layer.replace('{year}', window.SEASON.year) } : null;
-  const votes = cfg.votes ? { counts: {}, voted: new Set(), sending: false, open: !season || season.open } : null;
+  const votes = cfg.votes ? { counts: {}, voted: new Set(), sending: false, open: !season || season.open, state: 'loading' } : null; // state: loading, ready, or down (the counts didn't load)
   const votable = (l, p) => votes && p.id && (!season || l.name === season.layer);
-  if (votes) fetch(`/api/votes?map=${encodeURIComponent(cfg.votes)}`).then((r) => (r.ok ? r.json() : {})).then((c) => { votes.counts = withSeen(cfg.votes, c.counts || {}); votes.onChange?.(); }).catch(() => {});
-  const voteWords = (n) => `${n} ${n === 1 ? 'vote' : 'votes'}`;
+  if (votes) fetch(`/api/votes?map=${encodeURIComponent(cfg.votes)}`).then((r) => { if (!r.ok) throw new Error('counts'); return r.json(); }).then((c) => { votes.counts = withSeen(cfg.votes, c.counts || {}); votes.state = 'ready'; }).catch(() => { votes.state = 'down'; }).then(() => votes.onChange?.());
+  const voteWords = (n) => `${n.toLocaleString('en-CA')} ${n === 1 ? 'vote' : 'votes'}`;
   const voteBox = (id) => {
     const el = document.createElement('div');
     el.className = 'vote';
     if (!votes.open) {
       const n = votes.counts[id] || 0;
-      el.innerHTML = `<div class="vote-row"><span class="vote-closed">Voting opens December 1</span>${n ? `<span class="vote-count">${voteWords(n)} in ${season.year}</span>` : ''}</div>`;
+      el.innerHTML = `<div class="vote-row"><span class="vote-closed">Voting is closed</span>${n ? `<span class="vote-count">${voteWords(n)}</span>` : ''}</div>`;
       return el;
     }
     const mine = votes.voted.has(id);
@@ -1400,9 +1400,9 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         const top = sorted.map(([id, n]) => [id, n, 1 + sorted.filter(([, m]) => m > n).length]).filter(([, , r]) => r <= 10);
         const most = top.length ? top[0][1] : 1;
         const total = Object.entries(votes.counts).filter(([id]) => places.has(id)).reduce((s, [, n]) => s + n, 0);
-        lbPanel.innerHTML = `<div class="lb-head"><span class="key-head">${esc(lb.title || 'Leaderboard')}</span><span class="lb-sub">${season ? `${season.year} season${votes.open ? '' : ', final results'}` : 'This season'}</span></div>
+        lbPanel.innerHTML = `<div class="lb-head"><span class="key-head">${esc(lb.title || 'Leaderboard')}</span><span class="lb-sub">${season ? `${season.year} season${votes.open || votes.state !== 'ready' ? '' : ', final results'}` : 'This season'}</span></div>
 ${top.length ? `<ol class="lb">${top.map(([id, n, r]) => `<li class="lb-row${r <= 3 ? ` lb-${r}` : ''}"><span class="lb-rank">${r}</span><span class="lb-who"><button type="button" class="lb-place" data-id="${esc(id)}">${esc(places.get(id)[1].properties.name)}</button><span class="lb-bar" style="--w:${Math.max(4, Math.round((100 * n) / most))}%"></span></span><span class="lb-n">${n.toLocaleString('en-CA')}</span></li>`).join('')}</ol>` : ''}
-<p class="lb-foot">${votes.open ? (total ? `${total.toLocaleString('en-CA')} ${total === 1 ? 'vote' : 'votes'} so far. Click a house on the map to vote for your favourite.` : 'No votes yet. Click a house on the map to vote for your favourite.') : `${total ? `${total.toLocaleString('en-CA')} ${total === 1 ? 'vote' : 'votes'} in ${season.year}. ` : ''}Voting opens again December 1.`}</p>`;
+<p class="lb-foot">${votes.state === 'loading' ? 'Loading the votes…' : votes.state === 'down' ? `${votes.open ? '' : 'Voting is closed. '}${window.countsDown(votes.open ? 'They' : 'The final results')}` : votes.open ? (total ? `${total.toLocaleString('en-CA')} ${total === 1 ? 'vote' : 'votes'} so far. Click a house on the map to vote for your favourite.` : 'No votes yet. Click a house on the map to vote for your favourite.') : `${total ? `${total.toLocaleString('en-CA')} ${total === 1 ? 'vote' : 'votes'} in ${season.year}. Thanks to everyone who voted! ` : ''}Voting opens again December 1.`}</p>`;
         votes.rank = new Map(top.map(([id, , r]) => [id, r])); // the same ranks on the map's pins
         rankPins();
       };
