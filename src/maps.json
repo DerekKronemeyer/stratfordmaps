@@ -85,9 +85,14 @@
    "slug": "biking",
    "title": "Biking",
    "category": "transportation",
-   "description": "Bike routes, bike parking and where to get your bike fixed.",
+   "description": "Bike routes, bike parking and where to get your bike fixed, plus navigation.",
    "source": "umap",
    "umap": "biking_3",
+   "views": [
+    { "key": "map", "label": "Map", "layers": "all" },
+    { "key": "navigation", "label": "Navigation", "layers": [], "locked": ["Biking Routes"], "muted": ["Biking Routes"], "tool": "route" }
+   ],
+   "route": { "mode": "bike", "network": "/static/data/biking-network.json", "addresses": "/static/data/lookup.json", "elevation": "/static/flow/2m" },
    "thumb": "/static/thumbs/biking.jpg"
   },
   {

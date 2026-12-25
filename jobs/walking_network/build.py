@@ -15,83 +15,26 @@ from shapely.geometry import shape, Point, LineString, Polygon
 from shapely.ops import substring, unary_union, polygonize, nearest_points
 from shapely.strtree import STRtree
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from roadnet import *  # the roads (shared with jobs/biking_network): settings, projection, reading and joining them
+import roadnet
+
 HERE = Path(__file__).resolve().parent
 SITE = HERE.parents[1] / 'src' / 'static' / 'data'
 OUT = SITE / 'walking-network.json'
 
-# Local metres (equirectangular around Stratford; error well under 1% across the town).
-LAT0 = 46.22
-KX, KY = 111320 * math.cos(math.radians(LAT0)), 110574
-to_m = lambda g: shapely.transform(g, lambda c: c * (KX, KY))
-to_ll = lambda x, y: [round(x / KX, 6), round(y / KY, 6)]
-
-
-def heading(g, t, half):
-    # direction (degrees) of line g at distance t along it, measured over +-half metres
-    a, b = g.interpolate(max(0, t - half)), g.interpolate(min(g.length, t + half))
-    return math.degrees(math.atan2(b.y - a.y, b.x - a.x))
-
-
-def angle_off(a1, a2):
-    # how far apart two directions are, ignoring which way along they run: 0 (parallel) to 90 (square)
-    return abs((a1 - a2 + 90) % 180 - 90)
-
-
-def alongside(pt, ang, geoms, tree, tol, half=5, other=None):
-    # index of a line in geoms that runs beside pt (within tol, within PARALLEL_DEG of direction ang, and not past its own
-    # end), or None. With `other` (the matching point across the street) the line must also be nearer pt than other.
-    for j in tree.query(pt.buffer(tol)):
-        g = geoms[j]
-        d = g.distance(pt)
-        if d > tol or (other is not None and g.distance(other) <= d):
-            continue
-        t = g.project(pt)
-        if t < PAST_END_M or t > g.length - PAST_END_M:
-            continue  # past the end of that line (a path carrying on from a road end, or ending at the road)
-        if angle_off(ang, heading(g, t, half)) <= PARALLEL_DEG:
-            return j
-    return None
-
-
-def short_runs(vals, on, step, min_len):
-    # (first, last) index of each run of consecutive equal values in vals that `on` accepts and that is shorter than min_len
-    k, out = 0, []
-    while k < len(vals):
-        j = k
-        while j + 1 < len(vals) and vals[j + 1] == vals[k]:
-            j += 1
-        if on(vals[k]) and (j - k + 1) * step < min_len:
-            out.append((k, j))
-        k = j + 1
-    return out
-
 # ---- settings ---------------------------------------------------------------------------------------------------------
 # What the data means (Roads layer Type values; layers)
-BUSY_TYPES = {'Arterial', 'Highway'}    # busy roads
-HIGHWAY_TYPE = 'Highway'                # crossed only on a walking route (a drawn crosswalk or a grade-separated crossing)
-SERVICE_TYPE = 'Service'                # parking aisles, drive-through and service lanes, shared driveways (Derek 2026-11-27):
-SERVICE_NAME = 'Service road'           # narrow, never busy, no crossings of the road they join (their own mouth is crossed)
-SERVICE_LAYERS = ['Service Roads']  # Streets map layers whose lines are all service roads (field Unpaved)
-PRIVATE_TYPE = 'Private'                # private roads: tagged, so Navigation can avoid them unless ticked
 LOW_TIDE_LAYERS = ['Low Tide Hike']     # Walking map layers that are only walkable at low tide: tagged, off unless ticked
 # Road widths: metres from the centreline to each edge
-SIDE_OFFSET = {False: 4, True: 6}       # quiet / busy street (Derek 2026-11-23)
-NARROW_OFFSET = 3                       # private or unpaved road (Derek 2026-11-25)
-SERVICE_OFFSET = 2                      # service road (Derek 2026-11-27)
 # Joining things up
-JOIN_ROADROAD_M = 6       # a road end this close to another road is extended onto it (same as Housing Density)
 JOIN_ROUTE_M = 5          # a walking route end this close to another route is joined to it
 ROUTE_TO_SIDE_M = 15      # a walking route end this close to a road edge steps onto it
 STEP_LINK_M = 12          # a road edge that stops where a sidewalk takes over joins it if it's this close
 TRIM_IN_ROAD_M = 15       # a walking route that ends inside a road stops at the road edge, if that's no more than this back
 # Sidewalks: a walking route alongside a road
-SIDEWALK_M = 15           # within this of a road's centreline and parallel to it = that road's sidewalk (else a trail)...
-SIDEWALK_MIN_M = 25       # ...for at least this long (Derek 2026-11-25)
 COVER_M = 10              # a road edge with its road's sidewalk this close alongside is left out (the sidewalk replaces it)
 BESIDE_M = 25             # a walking route this close to a busy road and parallel to it is "beside a busy street"
-PARALLEL_DEG = 35         # "parallel" = within this many degrees
-PAST_END_M = 2            # a route only runs alongside a road where the road continues beside it, not past the road's end
-STEP_M = 5                # roads and routes are judged in pieces this long
 # The road surface
 HOLE_MIN_M2 = 300         # an enclosed area is filled in when smaller than this (a splitter island)...
 SLIVER_HALF_M = 4         # ...or nowhere wider than twice this (a sliver between close roads), or inside a closed-loop road
@@ -115,15 +58,10 @@ INFRA, BUSYF, CROSS, CROSS_OK, NOGO, XBUSY, UNDER, WALK, FULL, ENTR, SVC, TIDE, 
 
 walking = json.load(open(SITE / 'walking.json', encoding='utf-8'))
 layer = lambda name: next(l for l in walking['layers'] if l['name'] == name)['features']
-_sdata = json.load(open(SITE / 'streets.json', encoding='utf-8'))
-_streets = _sdata['layers'] + _sdata.get('dataOnly', [])  # (dataOnly: fetched for Navigation, not drawn on the Streets page)
-ROADS = next(l for l in _streets if l['name'] == 'Roads')['features']
-for _l in _streets:  # lines in a service-road layer join the roads as Type Service (paved unless ticked Unpaved)
-    if _l['name'] in SERVICE_LAYERS:
-        ROADS = ROADS + [{**f, 'properties': {**f['properties'], 'Type': SERVICE_TYPE, 'Paved': f['properties'].get('Unpaved') is not True}} for f in _l['features']]
+ROADS = road_features(SITE)
 
 # Skip the build when nothing it reads has changed since the last one.
-fingerprint = hashlib.sha256(json.dumps([layer('Walking Routes'), [layer(n) for n in LOW_TIDE_LAYERS], ROADS], sort_keys=True).encode() + (HERE / 'build.py').read_bytes()).hexdigest()[:16]
+fingerprint = hashlib.sha256(json.dumps([layer('Walking Routes'), [layer(n) for n in LOW_TIDE_LAYERS], ROADS], sort_keys=True).encode() + (HERE / 'build.py').read_bytes() + Path(roadnet.__file__).read_bytes()).hexdigest()[:16]
 if '--force' not in sys.argv and OUT.exists() and json.loads(OUT.read_text(encoding='utf-8')).get('src') == fingerprint:
     print('walking network: inputs unchanged, not rebuilt')
     sys.exit(0)
@@ -138,66 +76,14 @@ for f, tide in [(f, False) for f in layer('Walking Routes')] + [(f, True) for n 
             lines.append({'kind': 'route', 'geom': p, 'name': '', 'busy': False, 'highway': False, 'id': f['properties'].get('id'), 'tide': tide,
                           'override': True if ov in ('yes', 'true') else False if ov in ('no', 'false') else None,
                           'grade': f['properties'].get('Grade separated') is True})  # its road crossings go under or over the road
-for f in ROADS:
-    typ = f['properties'].get('Type')
-    service = typ == SERVICE_TYPE
-    name = (f['properties'].get('name') or '').strip() or (SERVICE_NAME if service else '')  # (an empty name means a join in the network)
-    g = to_m(shape(f['geometry']))
-    for p in (g.geoms if hasattr(g, 'geoms') else [g]):
-        if p.geom_type == 'LineString' and p.length > 0.5:
-            busy = typ in BUSY_TYPES
-            narrow = typ == PRIVATE_TYPE or f['properties'].get('Paved') is False
-            lines.append({'kind': 'road', 'geom': p, 'name': name, 'busy': busy, 'w': SIDE_OFFSET[True] if busy else SERVICE_OFFSET if service else NARROW_OFFSET if narrow else SIDE_OFFSET[False],
-                          'highway': typ == HIGHWAY_TYPE, 'service': service, 'private': typ == PRIVATE_TYPE, 'id': f['properties'].get('id'), 'override': None})
+lines += road_lines_in(ROADS)
 
 
 # ---- roads: the road surface and its outline ---------------------------------------------------------------------------
 
 roads = [L for L in lines if L['kind'] == 'road']
 routes = [L for L in lines if L['kind'] == 'route']
-# Near-miss road ends (the Province's lines often stop short of the road they meet): extend the end onto that road.
-rg = [L['geom'] for L in roads]
-rt = STRtree(rg)
-extra_cuts = collections.defaultdict(list)
-for i, L in enumerate(roads):
-    cs = list(L['geom'].coords)
-    if L['geom'].is_ring:
-        continue  # a closed loop (roundabout, circle) has no loose ends
-    for at in (0, -1):
-        end = Point(cs[at])
-        # within JOIN_ROADROAD_M, or anywhere the two road surfaces already touch: a driveway drawn from the edge of the
-        # pavement would otherwise meet the road through a neck too narrow to walk round (Hopeton Road, Derek 2026-12-16)
-        reach = lambda j: max(JOIN_ROADROAD_M, L['w'] + roads[j]['w'])
-        near = [(rg[j].distance(end), j) for j in rt.query(end.buffer(JOIN_ROADROAD_M + 2 * SIDE_OFFSET[True])) if j != i]
-        near = [x for x in near if x[0] < reach(x[1])]
-        if not near:
-            continue
-        d, j = min(near)
-        dj = rg[j].project(end)
-        q = rg[j].interpolate(dj)
-        extra_cuts[j].append(dj)
-        if d > 0.05:
-            if at == 0:
-                cs.insert(0, (q.x, q.y))
-            else:
-                cs.append((q.x, q.y))
-    L['geom'] = LineString(cs)
-rg = [L['geom'] for L in roads]
-rt = STRtree(rg)
-rcuts = collections.defaultdict(list, {k: list(v) for k, v in extra_cuts.items()})
-for i, g in enumerate(rg):
-    for j in rt.query(g):
-        if j <= i:
-            continue
-        x = g.intersection(rg[j])
-        for q in (x.geoms if hasattr(x, 'geoms') else [x]):
-            if q.geom_type == 'Point':
-                rcuts[i].append(g.project(q)); rcuts[j].append(rg[j].project(q))
-    for at in (0, -1):  # ends that touch another road exactly
-        end = Point(g.coords[at])
-        for j in rt.query(end.buffer(0.1)):
-            if j != i and rg[j].distance(end) < 0.1:
-                rcuts[j].append(rg[j].project(end))
+rg, rt, rcuts = join_roads(roads)
 
 # Junctions: road-piece ends within 1 m of each other are one junction.
 jpts, jgrid = [], collections.defaultdict(list)

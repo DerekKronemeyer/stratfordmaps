@@ -1,17 +1,18 @@
-// Navigation (Walking map): tap a start and an end, get the best walking route under two preferences and two tick boxes.
+// Navigation (Walking and Biking maps): tap a start and an end, get the best route under two preferences and the tick boxes.
 // The network (walking routes + both edges of every road, each piece tagged busy / walking route / crossing / service /
 // private / low tide) is built by jobs/walking_network/build.py into /static/data/walking-network.json. The routing itself is in walkcore.js.
+// Biking (`mode: "bike"` in maps.json) uses jobs/biking_network/build.py's network and its own words (WORDS below).
 // mapgl.js calls window.RouteTool(map, cfg.route) after the map loads; it mounts in the Navigation tab of the Map key.
 window.RouteTool = function (map, opt) {
   const core = window.WalkCore(opt);
-  const { toM, toLL, SNAP_MAX, PREFS, TOGGLES, on, pref, level, kinds, broken, cost, plainCost, snap, slice, route, attachCost, hills, legCoords, minutes: walkMinutes, fmtLen, fmtMin } = core;
+  const { BIKE, toM, toLL, SNAP_MAX, PREFS, TOGGLES, on, pref, level, kinds, broken, cost, plainCost, snap, slice, route, attachCost, hills, legCoords, minutes: walkMinutes, fmtLen, fmtMin } = core;
   let net = null;
   const load = async () => (net = await core.load());
   const EMPTY = { type: 'FeatureCollection', features: [] };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---------- Map layers ----------
-  const COLORS = { path: '#4fc77a', road: '#f2c94c', busy: '#f2994a', broken: '#eb5757' };
+  const COLORS = { path: '#4fc77a', road: '#f2c94c', busy: '#f2994a', broken: '#eb5757', highway: '#eb5757' };
   function ensureLayers() {
     if (map.getSource('route')) return;
     map.addSource('route', { type: 'geojson', data: EMPTY });
@@ -19,7 +20,7 @@ window.RouteTool = function (map, opt) {
     const W = (a, b) => ['interpolate', ['linear'], ['zoom'], 12, a, 18, b];
     map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#111', 'line-width': W(6, 14), 'line-opacity': 0.75 } });
     map.addLayer({ id: 'route-broken', type: 'line', source: 'route', filter: ['==', ['get', 'broken'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': COLORS.broken, 'line-width': W(10, 22), 'line-opacity': 0.55, 'line-blur': 2 } });
-    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'kind'], 'busy', COLORS.busy, 'road', COLORS.road, COLORS.path], 'line-width': W(3.5, 9) } });
+    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'kind'], 'highway', COLORS.highway, 'busy', COLORS.busy, 'road', COLORS.road, COLORS.path], 'line-width': W(3.5, 9) } });
     map.addLayer({ id: 'route-taps', type: 'line', source: 'route-taps', paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [1, 1.5], 'line-opacity': 0.8 } });
   }
   const setData = (id, d) => map.getSource(id)?.setData(d);
@@ -69,10 +70,14 @@ window.RouteTool = function (map, opt) {
   const lists = { a: $('[data-list="a"]'), b: $('[data-list="b"]') };
   const pts = { a: null, b: null }; // {lngLat, marker, label}
   let result = null, message = '', hill = null, solving = 0, locked = false, routeCoords = [];
-  const RULE_TEXT = { busy: 'on or beside a busy street', infra: 'with no sidewalk or trail' };
+  const WORDS = BIKE
+    ? { busy: 'on a busy street', infra: 'off the bike routes', path: 'Bike routes', road: 'Quiet streets', onBusy: 'On busy streets', by: 'by bike', share: 'Biking', far: 'street or bike route',
+      apart: 'Those two spots aren’t connected by any street or bike route.' }
+    : { busy: 'on or beside a busy street', infra: 'with no sidewalk or trail', path: 'Sidewalks and trails', road: 'Quiet streets, no sidewalk', onBusy: 'On or beside busy streets', by: 'on foot', share: 'Walking', far: 'street or trail',
+      apart: 'Those two spots aren’t connected by any walking route or road.' };
 
   function summary(r) {
-    const by = { path: 0, road: 0, busy: 0 };
+    const by = { path: 0, road: 0, busy: 0, highway: 0 };
     let total = 0;
     const ks = kinds(r.legs);
     r.legs.forEach((l, i) => { by[ks[i]] += l.len; total += l.len; });
@@ -90,12 +95,12 @@ window.RouteTool = function (map, opt) {
       }
     }
     if (run) { if (run.has('busy')) crossings.busy++; }
-    if (level('busy') === 'only') for (const c of [r.legs.from, r.legs.to]) if (c?.across) crossings.busy++; // crossing at the destination
+    if (!BIKE && level('busy') === 'only') for (const c of [r.legs.from, r.legs.to]) if (c?.across) crossings.busy++; // crossing at the destination
     const list = [...groups.values()].filter((g) => g.len >= 5).sort((a, b) => b.len - a.len)
-      .map((g) => `${fmtLen(g.len)} ${RULE_TEXT[g.rule]}${g.name ? ` (${esc(g.name)})` : ''}`);
+      .map((g) => g.rule === 'highway' ? `${fmtLen(g.len)} on the ${esc(g.name)}` : `${fmtLen(g.len)} ${WORDS[g.rule]}${g.name ? ` (${esc(g.name)})` : ''}`);
     const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     if (crossings.busy) list.push(`${plural(crossings.busy, 'crossing', 'crossings')} of a busy street with no crosswalk`);
-    return { by, total, fails: list };
+    return { by, total, fails: list, highway: [...groups.values()].some((g) => g.rule === 'highway' && g.len >= 5) };
   }
 
   function render() {
@@ -112,16 +117,16 @@ window.RouteTool = function (map, opt) {
     let res = '';
     if (message) res = `<p class="route-msg">${esc(message)}</p>`;
     else if (s) {
-      const bar = ['path', 'road', 'busy'].filter((k) => s.by[k] >= 5).map((k) => `<span style="flex:${s.by[k]};background:${COLORS[k]}"></span>`).join('');
-      const rows = [['path', 'Sidewalks and trails'], ['road', 'Quiet streets, no sidewalk'], ['busy', 'On or beside busy streets']].filter(([k]) => s.by[k] >= 5) // hide slivers
+      const bar = ['path', 'road', 'busy', 'highway'].filter((k) => s.by[k] >= 5).map((k) => `<span style="flex:${s.by[k]};background:${COLORS[k]}"></span>`).join('');
+      const rows = [['path', WORDS.path], ['road', WORDS.road], ['busy', WORDS.onBusy], ['highway', 'On the highway']].filter(([k]) => s.by[k] >= 5) // hide slivers
         .map(([k, label]) => `<div class="route-row"><span class="swatch-line" style="--c:${COLORS[k]}"></span><span>${label}</span><span class="route-num">${fmtLen(s.by[k])}</span></div>`).join('');
       const detour = result.shortest && result.shortest < s.total - 20 ? s.total - result.shortest : 0;
       const tide = result.legs.some((l) => l.e.flags & net.F.lowtide) ? '<p class="route-note">This route uses the low-tide hike along the shore, check the tide before you go.</p>' : '';
-      const extra = tide + (detour ? `<p class="route-note">${fmtLen(detour)} longer than the shortest way${s.fails.length ? '' : ', to follow your choices'}.</p>` : '');
-      const fail = s.fails.length ? `<div class="route-fail"><p><strong>No route follows all your choices.</strong> The closest one, shown in red, needs:</p><ul>${s.fails.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : '';
+      const extra = tide + (detour ? `<p class="route-note">${fmtLen(detour)} longer than the shortest way${s.fails.length || (BIKE && PREFS.every((p) => pref[p.key] === 'any')) ? '' : ', to follow your choices'}.</p>` : '');
+      const fail = s.fails.length ? `<div class="route-fail"><p>${s.highway ? '<strong>The only way there uses the highway.</strong> This route, with the problem parts in red, needs:' : '<strong>No route follows all your choices.</strong> The closest one, shown in red, needs:'}</p><ul>${s.fails.map((t) => `<li>${t}</li>`).join('')}</ul></div>` : '';
       const minutes = walkMinutes(result.legs, hill);
       const climb = hill ? `<span class="route-climb" title="Climb and descent along the route">↑ ${hill.up} m ↓ ${hill.down} m</span>` : '';
-      res = `${fail}<div class="route-total"><strong>${fmtLen(s.total)}</strong><span>about ${fmtMin(minutes)} on foot</span>${climb}</div><div class="route-bar">${bar}</div>${hill ? profileSvg(hill.profile) : ''}${rows}${extra}`;
+      res = `${fail}<div class="route-total"><strong>${fmtLen(s.total)}</strong><span>about ${fmtMin(minutes)} ${WORDS.by}</span>${climb}</div><div class="route-bar">${bar}</div>${hill ? profileSvg(hill.profile) : ''}${rows}${extra}`;
     }
     $('.route-result').innerHTML = res;
   }
@@ -149,13 +154,13 @@ window.RouteTool = function (map, opt) {
     syncUrl();
     if (!pts.a || !pts.b) return render();
     const s = snap(pts.a.lngLat), t = snap(pts.b.lngLat);
-    if (!s || s.d > SNAP_MAX || !t || t.d > SNAP_MAX) { message = 'That spot is too far from any path or road. Navigation only covers Stratford, so tap closer to a street or trail.'; return render(); }
+    if (!s || s.d > SNAP_MAX || !t || t.d > SNAP_MAX) { message = 'That spot is too far from any path or road. Navigation only covers Stratford, so tap closer to a ' + WORDS.far + '.'; return render(); }
     const legs = route(s, t, cost, attachCost);
-    if (!legs) { message = 'Those two spots aren’t connected by any walking route or road.'; return render(); }
+    if (!legs) { message = WORDS.apart; return render(); }
     const short = route(s, t, plainCost);
     result = { legs, shortest: short ? short.reduce((a, l) => a + l.len, 0) : null };
     const ks = kinds(legs);
-    const feats = legs.map((l, i) => ({ type: 'Feature', properties: { kind: ks[i], broken: broken(l.e).length > 0}, geometry: { type: 'LineString', coordinates: slice(l.e, l.f0, l.f1).map(toLL) } }));
+    const feats = legs.map((l, i) => ({ type: 'Feature', properties: { kind: ks[i], broken: ks[i] !== 'highway' && broken(l.e).length > 0 }, geometry: { type: 'LineString', coordinates: slice(l.e, l.f0, l.f1).map(toLL) } }));
     setData('route', { type: 'FeatureCollection', features: feats });
     routeCoords = feats.flatMap((f) => f.geometry.coordinates);
     // Dashed lines from each tap to where the route starts/ends, when the tap is off the network
@@ -184,7 +189,7 @@ window.RouteTool = function (map, opt) {
       if (pts.a) u.searchParams.set('from', asParam(pts.a));
       if (pts.b) u.searchParams.set('to', asParam(pts.b));
       for (const p of PREFS) if (pref[p.key] !== p.def) u.searchParams.set(p.key, pref[p.key]);
-      for (const t of TOGGLES) if (on[t.key]) u.searchParams.set(t.key, '1');
+      for (const t of TOGGLES) if (on[t.key] !== !!t.def) u.searchParams.set(t.key, on[t.key] ? '1' : '0');
     }
     return u;
   }
@@ -200,7 +205,7 @@ window.RouteTool = function (map, opt) {
   async function readLink() {
     const q = new URLSearchParams(location.search);
     for (const p of PREFS) if (p.choices.some(([v]) => v === q.get(p.key))) pref[p.key] = q.get(p.key);
-    for (const t of TOGGLES) on[t.key] = q.get(t.key) === '1';
+    for (const t of TOGGLES) on[t.key] = q.has(t.key) ? q.get(t.key) === '1' : !!t.def;
     const [a, b] = await Promise.all([fromParam(q.get('from')), fromParam(q.get('to'))]);
     if (a) place('a', a.lngLat, a.label, a.named);
     if (b) place('b', b.lngLat, b.label, b.named);
@@ -213,7 +218,7 @@ window.RouteTool = function (map, opt) {
   const flash = (t) => { const el = $('.route-flash'); el.textContent = t; clearTimeout(flashTimer); flashTimer = setTimeout(() => { el.textContent = ''; }, 2500); };
   async function share() {
     const url = linkUrl().toString();
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Walking directions in Stratford', url }); } catch { /* closed */ } return; }
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: `${WORDS.share} directions in Stratford`, url }); } catch { /* closed */ } return; }
     try { await navigator.clipboard.writeText(url); flash('Link copied'); } catch { prompt('Copy this link:', url); }
   }
 
@@ -304,7 +309,7 @@ window.RouteTool = function (map, opt) {
     if (on) {
       const s0 = summary(result);
       const minutes = walkMinutes(result.legs, hill);
-      strip.innerHTML = `<span><strong>${fmtLen(s0.total)}</strong> about ${fmtMin(minutes)} on foot</span><button type="button" data-route-edit>Edit</button>`;
+      strip.innerHTML = `<span><strong>${fmtLen(s0.total)}</strong> about ${fmtMin(minutes)} ${WORDS.by}</span><button type="button" data-route-edit>Edit</button>`;
       tool.onLock?.(); // closes the Map key
       map.fitBounds(routeBounds(), { padding: { top: 70, bottom: 110, left: 40, right: 70 }, maxZoom: 17 }); // bottom: room for the summary strip
       tool.geolocate?.trigger(); // the blue dot, so the trip can be walked with the map

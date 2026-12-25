@@ -1,12 +1,15 @@
 // Walking routes without a map: the network, its costs, snapping a point to it and Dijkstra. Shared by Navigation
 // (route.js, Walking map), the Address Lookup's nearest bus stop, park and playground (lookup.js) and the Walking map's
 // Heatmap (worked out at build time by heatmap.mjs), so all of them give the same walks.
+// Biking Navigation uses it too: `mode: "bike"` in the map's `route` (maps.json) swaps in the bike speed, choices and costs,
+// and its network comes from jobs/biking_network/build.py in the same format.
 // The network is built by jobs/walking_network/build.py into /static/data/walking-network.json.
 window.WalkCore = function (opt) {
   const LAT0 = 46.22, KX = 111320 * Math.cos((LAT0 * Math.PI) / 180), KY = 110574;
   const toM = ([lng, lat]) => [lng * KX, lat * KY];
   const toLL = ([x, y]) => [x / KX, y / KY];
-  const PACE = 4.8; // km/h
+  const BIKE = opt.mode === 'bike';
+  const PACE = BIKE ? 16 : 4.8; // km/h on the flat
   const NEVER = 1000; // cost per metre of a piece that breaks a "Never" rule: only used when there is no other way
   const SNAP_MAX = 150; // a tap farther than this from the network is outside the area
 
@@ -16,7 +19,7 @@ window.WalkCore = function (opt) {
     // Each row names what you want; Any = don't mind, Prefer = worth a reasonable detour, Only = a strict rule (Derek, 2026-11-22).
     // The key is also the share-link parameter (?quiet=only&paths=any).
     { key: 'quiet', rule: 'busy', label: 'Quiet streets', choices: CHOICES, def: 'prefer' },
-    { key: 'paths', rule: 'infra', label: 'Sidewalks and trails', choices: CHOICES, def: 'prefer' },
+    { key: 'paths', rule: 'infra', label: BIKE ? 'Bike routes' : 'Sidewalks and trails', choices: CHOICES, def: 'prefer' },
   ];
   // Tick boxes (Derek 2026-11-27), both off by default. The key is also the share-link parameter (?lowtide=1).
   // Low-tide routes off: never used. Private roads off: each metre counts PRIVATE_OFF times, so a trip only uses them to
@@ -24,15 +27,17 @@ window.WalkCore = function (opt) {
   const TOGGLES = [
     { key: 'lowtide', label: 'Low-tide routes' },
     { key: 'private', label: 'Private roads' },
-  ];
+    { key: 'avoidhighway', label: 'Avoid highway', def: true, bike: true }, // on unless unticked (?avoidhighway=0)
+  ].filter((t) => (BIKE ? t.key !== 'lowtide' : !t.bike)); // the biking network has no low-tide routes
   const PRIVATE_OFF = 50; // strong enough that a private shortcut never beats a public detour (10 let a 144 m shortcut through)
-  const on = Object.fromEntries(TOGGLES.map((t) => [t.key, false]));
+  const on = Object.fromEntries(TOGGLES.map((t) => [t.key, !!t.def]));
   const pref = Object.fromEntries(PREFS.map((p) => [p.key, p.def]));
   const level = (rule) => pref[PREFS.find((p) => p.rule === rule).key]; // 'any' | 'prefer' | 'only' for busy / infra / cross
   // How much longer a piece "feels" under Prefer (multiplies its length), and the extra metres for an unmarked road crossing.
   // Prefer weights (Derek 2026-11-23): sidewalks and trails 1x, a street with no sidewalk 1.5x, a busy street (on or beside)
   // 1.5x, so both settings weigh the same. They add up: walking on a quiet street with no sidewalk beside a busy one = 2x.
-  const AVOID = { busy: 1.5, infra: 1.5 };
+  // By bike: a quiet street is fine to ride (1.25x), riding in busy traffic isn't (+1x, so 2.25x on a busy street).
+  const AVOID = BIKE ? { busy: 2, infra: 1.25 } : { busy: 1.5, infra: 1.5 };
   const TCH_PREFER = 2.5; // walking beside the TCH counts 2.5x on Quiet streets = Prefer, 1x above the other busy streets: it's far busier (Derek 2026-11-23)
   const isTch = (e) => net.highways.has(e.name || ''); // roads of Type Highway (from the network build)
   // Crossing costs (Derek 2026-11-23): on a walking route you drew (crosswalks, the underpass) free; a quiet street +25 m
@@ -45,6 +50,14 @@ window.WalkCore = function (opt) {
   const CROSS_DRAWN_BUSY_M = 30; // a drawn crosswalk over a busy street still costs a little, so routes don't zigzag between the two sidewalks of Kinlock etc. (Derek)
   const CROSS_DEST_M = 100;
   const CROSS_UNMARKED_M = 250;
+  // By bike along the highway (Derek 2026-12-24): with Avoid highway ticked, only when there's no other way at all, whatever
+  // the choices. Unticked, each metre counts 5 times: worth it to save a long detour, still well behind any other street.
+  const BIKE_HIGHWAY = 10 * NEVER, BIKE_HIGHWAY_SOFT = 5;
+  // By bike: a street with a bike route running alongside it costs this much more per metre, whatever the choices, so the
+  // route is always taken over the street beside it (Derek 2026-12-24: MacKinnon Drive, Glen Stewart Drive).
+  const BIKE_ASIDE = 1;
+  const BIKE_CROSS_QUIET_M = 10; // by bike: crossing a quiet street between a pin and the network
+  const BIKE_CROSS_BUSY_M = 50; // by bike: riding across a busy street (turning onto one is half); quiet streets are free
 
   let net = null, loading = null;
   async function load() {
@@ -71,7 +84,7 @@ window.WalkCore = function (opt) {
   }
 
   // ---------- What a piece is, and what it costs ----------
-  const kind = (e) => (e.flags & net.F.busy ? 'busy' : e.flags & net.F.infra ? 'path' : 'road');
+  const kind = (e) => (BIKE && e.flags & net.F.nogo ? 'highway' : e.flags & net.F.busy ? 'busy' : e.flags & net.F.infra ? 'path' : 'road');
   // Colour of each leg: a road crossing takes the colour of the route around it (e.g. orange where the sidewalk beside a
   // busy street crosses a side street), so crossings don't break up a stretch (Derek 2026-11-23).
   function kinds(legs) {
@@ -87,12 +100,14 @@ window.WalkCore = function (opt) {
   }
   const broken = (e) => { // the Never rules a piece breaks
     const F = net.F, out = [];
+    if (BIKE && e.flags & F.nogo && on.avoidhighway) return ['highway']; // whatever the other choices
     if (level('busy') === 'only' && e.flags & F.busy) out.push('busy');
     if (level('infra') === 'only' && !(e.flags & F.infra)) out.push('infra');
     return out;
   };
   function cost(e, len) {
     const F = net.F;
+    if (BIKE && e.flags & F.nogo) return len * (on.avoidhighway ? BIKE_HIGHWAY : BIKE_HIGHWAY_SOFT + broken(e).length * NEVER);
     if (e.flags & F.nogo) return Infinity; // the TCH away from a crosswalk or the underpass
     if (e.flags & F.lowtide && !on.lowtide) return Infinity;
     let m = 1, add = 0;
@@ -103,9 +118,11 @@ window.WalkCore = function (opt) {
     rule('infra', !(e.flags & F.infra));
     // a service lane (parking lot, drive-through) counts 2x under Sidewalks and trails = Prefer, not 1.5x (Derek 2026-11-27)
     if (e.flags & F.service && !(e.flags & F.cross) && level('infra') === 'prefer') m += SERVICE_PREFER - AVOID.infra;
+    if (BIKE && e.flags & F.aside && !(e.flags & F.cross)) m += BIKE_ASIDE;
     // A drawn crossing piece of a busy street is part of an ~18 m span (8 m each side + 1): charge per metre so the whole crossing adds CROSS_DRAWN_BUSY_M
-    if (e.flags & F.cross && e.flags & F.infra && e.flags & F.crossBusy && !(e.flags & F.under)) add += len * (CROSS_DRAWN_BUSY_M / 18);
-    if (e.flags & F.cross && !(e.flags & F.under) && !(e.flags & F.infra)) { // crossings on a drawn walking route of a quiet street are free
+    if (BIKE) add += e.flags & F.crossBusy ? BIKE_CROSS_BUSY_M / 2 : 0; // each piece is half a crossing
+    else if (e.flags & F.cross && e.flags & F.infra && e.flags & F.crossBusy && !(e.flags & F.under)) add += len * (CROSS_DRAWN_BUSY_M / 18);
+    if (!BIKE && e.flags & F.cross && !(e.flags & F.under) && !(e.flags & F.infra)) { // crossings on a drawn walking route of a quiet street are free
       const whole = e.flags & F.full ? 1 : 0.5; // a FULL piece is a whole crossing, others are one half each
       if (!(e.flags & F.crossBusy)) add += (e.flags & F.service ? CROSS_SERVICE_M : CROSS_QUIET_M) * whole;
       else if (e.flags & F.entr) add += CROSS_DEST_M;
@@ -113,23 +130,27 @@ window.WalkCore = function (opt) {
     } // crossings take time; busy streets more, so routes keep to one side of them. The underpass is free: it's just trail (Derek 2026-11-23)
     return len * m + add;
   }
-  const plainCost = (e, len) => (e.flags & net.F.nogo || (e.flags & net.F.lowtide && !on.lowtide) ? Infinity : len); // the shortest way, for comparison
+  const plainCost = (e, len) => (BIKE && e.flags & net.F.nogo ? len * (on.avoidhighway ? BIKE_HIGHWAY : 1) : e.flags & net.F.nogo || (e.flags & net.F.lowtide && !on.lowtide) ? Infinity : len); // the shortest way, for comparison
 
   // ---------- Snapping a tap to the network ----------
   // A pin attaches to the nearest piece of network AND, if there is one within SNAP_PATH_M, the nearest walking route
   // (Derek 2026-11-23: a pin on a road beside a sidewalk made routes walk the road, or overshoot and walk back).
   // Each attachment is a short straight walk from the pin (across a lawn or driveway), and the router picks the best.
   const SNAP_PATH_M = 40;
-  function snap(lngLat) {
+  // By bike a pin only attaches to the highway when nothing else is in reach (a house on the highway).
+  function snap(lngLat, highway = false) {
     const p = toM([lngLat.lng, lngLat.lat]);
     const cross2 = (a, b, c, d) => { const o = (p1, p2, p3) => (p2[0] - p1[0]) * (p3[1] - p1[1]) - (p2[1] - p1[1]) * (p3[0] - p1[0]); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
     // The busiest street the straight walk from the pin to q crosses: -1 none, 0 quiet, 1 busy, 2 TCH
     const crosses = (q) => { let worst = -1; for (const [a, b, type] of net.streetSegs) if (type > worst && Math.min(a[0], b[0]) < Math.max(p[0], q[0]) + 1 && Math.max(a[0], b[0]) > Math.min(p[0], q[0]) - 1 && Math.min(a[1], b[1]) < Math.max(p[1], q[1]) + 1 && Math.max(a[1], b[1]) > Math.min(p[1], q[1]) - 1 && cross2(p, q, a, b)) worst = type; return worst; };
+    // By bike the network is the middle of the street: stop just short of it, or reaching a street would count as crossing it.
+    const short = (q) => (BIKE ? [q[0] + (p[0] - q[0]) * 0.01, q[1] + (p[1] - q[1]) * 0.01] : q);
+    const all = []; // by bike: the nearest point of every piece, cut down to the ones in reach below
     let best = null; const pick = {}; // pick[kind]: nearest walking route / street side, without or with a street to cross
     net.edges.forEach((e, k) => {
-      if (e.flags & net.F.nogo || e.flags & net.F.cross) return; // never attach in the middle of a road crossing
+      if ((e.flags & net.F.nogo && !highway) || e.flags & net.F.cross) return; // never attach in the middle of a road crossing
       if (e.flags & net.F.lowtide && !on.lowtide) return; // nor to a low-tide route that's switched off
-      let along = 0;
+      let along = 0, own = null;
       for (let i = 1; i < e.pts.length; i++) {
         const [ax, ay] = e.pts[i - 1], [bx, by] = e.pts[i];
         const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, seg = Math.sqrt(L2);
@@ -137,9 +158,9 @@ window.WalkCore = function (opt) {
         const qx = ax + t * dx, qy = ay + t * dy, d = Math.hypot(p[0] - qx, p[1] - qy);
         const c = { k, d, at: along + t * seg, q: [qx, qy], tap: p };
         if (!best || d < best.d) best = c;
-        if (d <= SNAP_PATH_M) {
+        if (BIKE) { if (!own || d < own.d) own = c; } else if (d <= SNAP_PATH_M) {
           const kind = e.flags & net.F.infra ? 'path' : e.flags & (net.F.service || 0) ? 'service' : 'street'; // a lot's service lane never hides the real street beside the pin
-          const x = crosses(c.q);
+          const x = crosses(short(c.q));
           if (x < 2) { // never across the TCH
             const key = kind + (x < 0 ? '' : 'X');
             if (!pick[key] || d < pick[key].d) pick[key] = { ...c, cross: x }; // cross: -1 none, 0 quiet street, 1 busy street
@@ -147,11 +168,17 @@ window.WalkCore = function (opt) {
         }
         along += seg;
       }
+      if (own) all.push(own);
     });
+    if (BIKE && !highway && (!best || best.d > SNAP_MAX)) return snap(lngLat, true);
     if (!best) return null;
-    best.cross = crosses(best.q);
+    best.cross = crosses(short(best.q));
     const out = best.cross < 2 ? [best] : [];
+    // By bike every piece up to SNAP_PATH_M farther than the nearest one is offered, and the router picks: a building set back
+    // from its street is often nearer to a path behind it (Derek 2026-12-24: 35 Glen Stewart Drive).
+    if (BIKE) for (const c of all) if (c.k !== best.k && c.d <= Math.min(SNAP_MAX, best.d + SNAP_PATH_M)) { c.cross = crosses(short(c.q)); if (c.cross < 2) out.push(c); }
     for (const c of Object.values(pick)) if (!out.some((o) => o.k === c.k && Math.abs(o.at - c.at) < 1)) out.push(c); // the same piece can be both sides of a street (a road edge wraps round a dead end)
+    if (BIKE && !highway && !out.length) return snap(lngLat, true); // everything near is across the highway
     for (const c of out) {
       const e = net.edges[c.k], total = e.pts.reduce((s2, q, i) => (i ? s2 + Math.hypot(q[0] - e.pts[i - 1][0], q[1] - e.pts[i - 1][1]) : 0), 0);
       c.frac = total ? c.at / total : 0; // the drawn length can differ a little from e.len; work in fractions
@@ -287,7 +314,8 @@ window.WalkCore = function (opt) {
     } catch { return null; } // hills are a bonus: the route still works without them
   }
   // Tobler's hiking rule, scaled so flat ground is PACE: about 15% slower up a 5% grade, faster on gentle descents.
-  const tobler = (slope) => 6 * Math.exp(-3.5 * Math.abs(slope + 0.05));
+  // By bike: a third slower up a 5% grade, faster downhill up to about 25 km/h. (Both: only the ratio to flat ground is used.)
+  const tobler = BIKE ? (slope) => Math.min(1.55, Math.exp(-9 * slope)) : (slope) => 6 * Math.exp(-3.5 * Math.abs(slope + 0.05));
   async function hills(coords) { // coords in local metres along the route
     const cum = [0];
     for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + Math.hypot(coords[i][0] - coords[i - 1][0], coords[i][1] - coords[i - 1][1]));
@@ -321,7 +349,9 @@ window.WalkCore = function (opt) {
   const fmtMin = (min) => { min = Math.max(1, Math.round(min)); return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`; };
 
   // Walking from a pin straight across a street to the network: a quiet one +25 m, a busy one +100 m (and against Quiet streets = Only).
-  const attachCost = (c) => c.d + (c.cross === 0 ? CROSS_QUIET_M : c.cross === 1 ? CROSS_DEST_M + (level('busy') === 'only' ? CROSS_UNMARKED_M * NEVER : 0) : 0);
+  // By bike the bit between the pin and the network is pushing the bike over a lawn or lot, so it counts BIKE_PUSH times.
+  const BIKE_PUSH = 3;
+  const attachCost = (c) => c.d * (BIKE ? BIKE_PUSH : 1) + (BIKE ? (c.cross === 0 ? BIKE_CROSS_QUIET_M : c.cross === 1 ? BIKE_CROSS_BUSY_M : 0) : c.cross === 0 ? CROSS_QUIET_M : c.cross === 1 ? CROSS_DEST_M + (level('busy') === 'only' ? CROSS_UNMARKED_M * NEVER : 0) : 0);
   const length = (legs) => legs.reduce((a, l) => a + l.len, 0);
 
   // One search from a snapped start to every node (Address Lookup: which stop or park is nearest). Returns how far each
@@ -446,5 +476,5 @@ window.WalkCore = function (opt) {
     return { bus, parks, playgrounds };
   }
 
-  return { toM, toLL, PACE, NEVER, SNAP_MAX, PREFS, TOGGLES, on, pref, level, load, kind, kinds, broken, cost, plainCost, snap, slice, route, reach, around, edgeMinutes, places, attachCost, length, hills, legCoords, minutes, fmtLen, fmtMin, get net() { return net; } };
+  return { BIKE, toM, toLL, PACE, NEVER, SNAP_MAX, PREFS, TOGGLES, on, pref, level, load, kind, kinds, broken, cost, plainCost, snap, slice, route, reach, around, edgeMinutes, places, attachCost, length, hills, legCoords, minutes, fmtLen, fmtMin, get net() { return net; } };
 };
