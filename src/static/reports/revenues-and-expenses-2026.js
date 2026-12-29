@@ -83,23 +83,52 @@
     tip.style.left = `${Math.min(ev.clientX + 14, innerWidth - w - 8)}px`;
     tip.style.top = `${ev.clientY + 14 + h > innerHeight ? ev.clientY - h - 10 : ev.clientY + 14}px`;
   };
-  const hover = (e, html) => {
-    e.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') showTip(ev, html); });
-    e.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') tip.hidden = true; });
-    e.addEventListener('click', (ev) => { ev.stopPropagation(); showTip(ev, html); }); // taps on phones
+  // Hovering or tapping lights up one path (its ribbons, bars and labels) and fades the rest until the popup closes.
+  const light = (els) => {
+    svg.querySelectorAll('.lit').forEach((e) => e.classList.remove('lit'));
+    svg.classList.toggle('focus', els.length > 0);
+    els.forEach((e) => e.classList.add('lit'));
   };
-  document.addEventListener('click', () => { tip.hidden = true; });
-  addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
-  const tipFor = (name, v) => `${esc(name)}<br><b>${full(v)}</b> (${pct(v)} of all revenue)${TERMS[name] ? `<br><span class="tip-term">${TERMS[name]}</span>` : ''}`;
+  const hide = () => { tip.hidden = true; light([]); };
+  const hover = (e, html, path) => {
+    e.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') showTip(ev, html); });
+    e.addEventListener('pointerenter', (ev) => { if (ev.pointerType === 'mouse') light(path()); });
+    e.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') hide(); });
+    e.addEventListener('click', (ev) => { ev.stopPropagation(); showTip(ev, html); light(path()); }); // taps on phones
+  };
+  document.addEventListener('click', hide);
+  addEventListener('scroll', hide, { passive: true });
+  // A bar or ribbon's popup: the description, or for a group of several items, what's in it.
+  const tipFor = (n) => {
+    const detail = TERMS[n.name] || (n.kids?.length ? n.items.map(([k, v]) => `${esc(k)} ${full(v)}`).join('<br>') : '');
+    return `${esc(n.name)}<br><b>${full(n.value)}</b> (${pct(n.value)} of all revenue)${detail ? `<br><span class="tip-term">${detail}</span>` : ''}`;
+  };
+  const HIT = 20; // smallest hover/tap height for skinny ribbons and bars, in diagram units
 
   function draw() {
     const { nodes, links, height } = layout();
+    const total = nodes.find((n) => n.col === 2);
     svg.innerHTML = '';
+    // What lights up for a bar: itself, its group or its items, the ribbons joining them and the total bar. The total bar fades nothing.
+    const drawn = new Map();
+    const pathOf = (n) => () => {
+      if (n === total) return [];
+      const group = n.kids ? n : nodes.find((g) => g.kids?.includes(n));
+      const keep = new Set(n === group ? [n, ...n.kids, total] : [n, group, total]);
+      return [...keep, ...links.filter((l) => keep.has(l.s) && keep.has(l.t))].map((o) => drawn.get(o));
+    };
     svg.setAttribute('viewBox', `0 0 ${W} ${height}`);
+    // Wide invisible hover/tap areas go underneath the ribbons, so skinny ones are easy to hit but never cover a neighbour.
+    const hits = el('g', { class: 'hits' });
     for (const l of links) {
       const x0 = X[l.s.col] + NODE, x1 = X[l.t.col], h = l.v * K, m = (x0 + x1) / 2;
-      const p = el('path', { class: 'link', fill: l.color, d: `M${x0},${l.y0} C${m},${l.y0} ${m},${l.y1} ${x1},${l.y1} L${x1},${l.y1 + h} C${m},${l.y1 + h} ${m},${l.y0 + h} ${x0},${l.y0 + h} Z` });
-      hover(p, `${esc(l.s.name)} to ${esc(l.t.name)}<br><b>${full(l.v)}</b> (${pct(l.v)} of all revenue)`);
+      const d = `M${x0},${l.y0} C${m},${l.y0} ${m},${l.y1} ${x1},${l.y1} L${x1},${l.y1 + h} C${m},${l.y1 + h} ${m},${l.y0 + h} ${x0},${l.y0 + h} Z`;
+      const p = el('path', { class: 'link', fill: l.color, d });
+      const end = l.t.col <= total.col ? l.s : l.t; // the end further from the middle
+      const html = tipFor(end), path = pathOf(end);
+      drawn.set(l, p);
+      hover(p, html, path);
+      if (h < HIT) hover(el('path', { d, fill: 'transparent', stroke: 'transparent', 'stroke-width': HIT - h, 'pointer-events': 'all' }, hits), html, path);
     }
     for (const n of nodes) {
       const solo = !n.kids?.length && (n.col === 1 || n.col === 3);
@@ -107,11 +136,15 @@
       const cy = n.y + Math.max(n.h, MINSLOT - GAP) / 2;
       const x = left ? X[n.col] - 8 : right ? X[n.col] + NODE + 8 : X[n.col] + NODE + 6;
       const g = el('g', { class: 'node' });
+      drawn.set(n, g);
       el('rect', { x: X[n.col], y: n.y, width: NODE, height: Math.max(n.h, 1.5), fill: n.color, rx: 2 }, g);
       const t = el('text', { x, y: cy + 4, 'text-anchor': left ? 'end' : 'start', class: right || left ? '' : 'halo' }, g);
       t.textContent = `${n.name}  `;
       el('tspan', { class: 'val' }, t).textContent = short(n.value);
-      hover(g, tipFor(n.name, n.value));
+      // The space around the label and a skinny bar counts as part of it (underneath too, so it never covers a ribbon).
+      const b = t.getBBox(), bx = Math.min(b.x, X[n.col]) - 2, top = Math.min(n.y, cy - HIT / 2);
+      hover(el('rect', { x: bx, y: top, width: Math.max(b.x + b.width, X[n.col] + NODE) + 2 - bx, height: Math.max(n.y + n.h, cy + HIT / 2) - top, fill: 'transparent', 'pointer-events': 'all' }, hits), tipFor(n), pathOf(n));
+      hover(g, tipFor(n), pathOf(n));
     }
   }
   draw();
@@ -133,6 +166,6 @@
     const showTable = viewBtn.getAttribute('aria-pressed') !== 'true';
     viewBtn.setAttribute('aria-pressed', String(showTable));
     viewBtn.textContent = showTable ? 'See the diagram' : 'See the numbers as a table';
-    numbers.hidden = !showTable; wrap.hidden = showTable; hint.hidden = showTable; tip.hidden = true;
+    numbers.hidden = !showTable; wrap.hidden = showTable; hint.hidden = showTable; hide();
   });
 })();

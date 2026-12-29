@@ -516,9 +516,11 @@ body.site { overflow-x: clip; }
 #sankey text { fill: var(--text); font-size: 14px; }
 #sankey text.halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 #sankey .val { fill: var(--muted); }
-#sankey .link { opacity: 0.45; cursor: pointer; }
-#sankey .link:hover { opacity: 0.8; }
-#sankey .node { cursor: pointer; }
+#sankey .link { opacity: 0.45; cursor: pointer; transition: opacity 0.15s; }
+#sankey .node { cursor: pointer; transition: opacity 0.15s; }
+#sankey.focus .link { opacity: 0.1; }
+#sankey.focus .link.lit { opacity: 0.8; }
+#sankey.focus .node:not(.lit) { opacity: 0.3; }
 .sankey-tip { position: fixed; z-index: 30; pointer-events: none; max-width: 300px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 0.88rem; line-height: 1.4; }
 .sankey-tip .tip-term { color: var(--muted); }
 .view-toggle { text-align: center; margin: 16px 0 4px; }
