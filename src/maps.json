@@ -208,8 +208,10 @@
      { "key": "watersheds", "label": "Watersheds", "layers": [], "locked": ["Watersheds", "Contours (2 m)"], "legend": "Watersheds", "tool": "flow" },
      { "key": "wetlands", "label": "Wetlands", "layers": ["Streams", "Wetlands", "No-build buffer (15 m)"] },
      { "key": "flooding", "label": "Flooding", "layers": ["Inland flooding"], "layersFirst": true, "tool": "water" },
-     { "key": "erosion", "label": "Erosion", "layers": [], "tool": "erosion" } ],
-   "erosion": { "data": "/static/data/erosion.json" }
+     { "key": "erosion", "label": "Erosion", "layers": [], "tool": "erosion" },
+     { "key": "coastline", "label": "Coastline", "layers": [], "tool": "coast" } ],
+   "erosion": { "data": "/static/data/erosion.json" },
+   "coast": { "data": "/static/data/coast-photos.json", "photos": "https://tiles.stratfordmaps.ca/coast-photos/", "years": [2023, 2025], "credits": { "2023": "Photo: Don Jardine, from the Province's CHRIS map", "2025": "Photo: the Province's CHRIS map" } }
   },
   {
    "slug": "wildlife",

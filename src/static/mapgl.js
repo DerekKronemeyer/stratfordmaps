@@ -342,7 +342,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     let view = 'dots';
     // `views` in maps.json (Watershed): tabs at the top of the Map key, each with its own layers (`layers`, all ticked
     // when the tab opens; "all" = every layer, starting as uMap has them), `locked` layers shown without a tick, and an
-    // optional `tool` (flow = Trace Water, route = Navigation, water = the Flooding tab's water height slider, erosion = the Erosion tab, walkheat = the Walking map's Heatmap).
+    // optional `tool` (flow = Trace Water, route = Navigation, water = the Flooding tab's water height slider, erosion = the Erosion tab, coast = the Coastline tab, walkheat = the Walking map's Heatmap).
     const views = cfg.views || null;
     if (views) view = (views.find((v) => v.key === params.get('view')) || views[0]).key; // ?view=navigation opens that tab
     const viewDef = () => views?.find((v) => v.key === view);
@@ -354,6 +354,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     let route = null; // Navigation (route.js), set once the map loads
     let water = null; // Water height slider (waterlevel.js), set once the map loads
     let erosion = null; // Shoreline change (erosion.js), set once the map loads
+    let coast = null; // Angled shore photos (coast.js), set once the map loads
     let walkHeat = null; // Walking map Heatmap tab (walkheat.js), set once the map loads
     const HOUSING_VIEWS = ['parcels', 'heat', 'streets', 'traffic']; // Housing Density views that hide the layers
     let sv = null; // Streets view (`streets` in maps.json, streets.js)
@@ -820,6 +821,9 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
       // Shoreline change (`erosion` in maps.json, erosion.js): old air photos, traced shorelines and rates.
       erosion = cfg.erosion && window.ErosionTool ? window.ErosionTool(map, cfg.erosion) : null;
       if (views && viewDef().tool === 'erosion') { erosion?.setActive(true); renderKey(); }
+      // Angled shore photos (`coast` in maps.json, coast.js): where each was taken and which way it looks.
+      coast = cfg.coast && window.CoastTool ? window.CoastTool(map, { ...cfg.coast, openViewer }) : null;
+      if (views && viewDef().tool === 'coast') { coast?.setActive(true); renderKey(); }
       // Walking Heatmap (`walkHeatmap` in maps.json, walkheat.js): scores worked out at build time, drawn over the map.
       walkHeat = cfg.walkHeatmap && window.WalkHeatTool ? window.WalkHeatTool(map, cfg.walkHeatmap) : null;
       if (views && viewDef().tool === 'walkheat') { walkHeat?.setActive(true); renderKey(); }
@@ -1255,6 +1259,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       if (views && viewDef().tool === 'route') route?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'water') water?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'erosion') erosion?.mount(keyPanel.querySelector('.view-tool'));
+      if (views && viewDef().tool === 'coast') coast?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'walkheat') walkHeat?.mount(keyPanel.querySelector('.view-tool'));
       if (views && viewDef().tool === 'parcels') pm?.mount(keyPanel.querySelector('.view-tool'));
       syncAll();
@@ -1351,6 +1356,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
         route?.setActive(viewDef().tool === 'route');
         water?.setActive(viewDef().tool === 'water');
         erosion?.setActive(viewDef().tool === 'erosion');
+        coast?.setActive(viewDef().tool === 'coast');
         walkHeat?.setActive(viewDef().tool === 'walkheat');
         pm?.setTab(view);
         applyMute();

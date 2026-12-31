@@ -356,8 +356,12 @@ body.site { overflow-x: clip; }
 .map-panel .wl-marks button span { display: block; font-weight: 600; color: var(--text); }
 .map-panel .wl-marks button[aria-pressed="true"] { color: var(--text); background: var(--surface-hover); border-color: #7E57C2; }
 .map-panel .wl-acres { margin: 8px 0 0; font-size: 0.85rem; }
+/* Five tabs (Watershed): tighter so every label fits the Map key. */
+.map-panel .mode-toggle:has(> :nth-child(5)) button { padding-left: 6px; padding-right: 6px; font-size: 0.78rem; flex: 1 1 auto; }
+.map-panel .coast { margin-top: 14px; }
 .map-panel .erosion { margin-top: 12px; }
 .map-panel .er-check { display: flex; gap: 8px; align-items: center; margin: 10px 0 6px; font-size: 0.88rem; }
+.map-panel .er-swatch { flex: none; width: 22px; height: 6px; border-radius: 3px; }
 .map-panel .er-bar { height: 8px; margin: 0 0 4px 24px; border-radius: 4px; }
 .map-panel .er-ticks { position: relative; height: 2.4em; margin: 0 8px 8px 24px; font-size: 0.75rem; color: var(--muted); }
 .map-panel .er-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }

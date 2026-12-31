@@ -7,8 +7,9 @@ window.ErosionTool = function (map, opt) {
   const OLD = [13, 45, 120], NEW = [150, 210, 255];
   // Rates: red for losing, grey for no change, green for building out, on a smooth scale capped at ±MAXR m a year.
   const MAXR = 0.4, LOSS = '#d32f2f', NONE = '#9e9e9e', GAIN = '#43a047';
+  const ARMOUR = '#ffd600';
   let years = [];
-  let showLines = true, showSpots = true;
+  let showLines = true, showSpots = true, showArmour = false;
   let summary = null;
   const tool = { active: false };
   const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
@@ -20,11 +21,15 @@ window.ErosionTool = function (map, opt) {
     years = [...new Set(d.shorelines.features.map((f) => f.properties.year))].sort((a, b) => a - b);
     map.addSource('erosion-lines', { type: 'geojson', data: d.shorelines });
     map.addSource('erosion-spots', { type: 'geojson', data: d.spots });
+    map.addSource('erosion-armour', { type: 'geojson', data: d.armour });
     const width = (a, b) => ['interpolate', ['linear'], ['zoom'], 13, a, 17, b];
     map.addLayer({ id: 'erosion-lines', type: 'line', source: 'erosion-lines', layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: {
       'line-color': ['interpolate', ['linear'], ['get', 'year'], years[0], mix(0), years[years.length - 1], mix(1)],
       'line-width': width(2.5, 5),
     } });
+    for (const [id, color, a, b] of [['erosion-armour-casing', '#111', 6, 13], ['erosion-armour', ARMOUR, 4, 9]]) {
+      map.addLayer({ id, type: 'line', source: 'erosion-armour', layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': color, 'line-width': width(a, b) } });
+    }
     map.addLayer({ id: 'erosion-spots-casing', type: 'line', source: 'erosion-spots', layout: { 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#111', 'line-width': width(4, 9) } });
     map.addLayer({ id: 'erosion-spots', type: 'line', source: 'erosion-spots', layout: { 'line-cap': 'round', visibility: 'none' }, paint: {
       'line-color': ['interpolate', ['linear'], ['get', 'rate'], -MAXR, LOSS, 0, NONE, MAXR, GAIN],
@@ -46,13 +51,14 @@ window.ErosionTool = function (map, opt) {
     const head = !sig ? 'No clear change' : p.rate < 0 ? `Losing about ${m(p.rate)} a year` : `Building out about ${m(p.rate)} a year`;
     const moved = p.net < 0 ? `moved ${Math.abs(p.net).toFixed(0)} m inland` : `moved ${Math.abs(p.net).toFixed(0)} m out`;
     return `<h3>${head}</h3>
-<p>From ${p.y0} to ${p.y1} the shoreline here ${moved}, measured in ${p.n} sets of air photos. The margin of error on the yearly rate is about ±${margin} m${sig ? '' : ', which is more than the change itself'}.</p>${Number(p.low) ? '<p>One set of photos is less certain here, so this spot counts that year less.</p>' : ''}`;
+<p>From ${p.y0} to ${p.y1} the shoreline here ${moved}, measured in ${p.n} sets of air photos. The margin of error on the yearly rate is about ±${margin} m${sig ? '' : ', which is more than the change itself'}.</p>${Number(p.low) ? '<p>One set of photos is less certain here, so this spot counts that year less.</p>' : ''}${Number(p.arm) ? '<p>This spot is on or beside shore the Province mapped as armoured in 2023.</p>' : ''}`;
   }
 
   function apply() {
     const on = tool.active;
     vis('erosion-lines', on && showLines);
     vis('erosion-spots-casing', on && showSpots); vis('erosion-spots', on && showSpots);
+    vis('erosion-armour-casing', on && showArmour); vis('erosion-armour', on && showArmour);
   }
 
   // Year labels sit at their real place on the scale; a label too close to the one before drops to a second row.
@@ -77,11 +83,13 @@ ${yearBar}
 <label class="er-check"><input type="checkbox" data-er="spots"${showSpots ? ' checked' : ''}> Rate of change along the shore</label>
 <div class="er-bar" style="background:linear-gradient(to right, ${LOSS}, ${NONE}, ${GAIN})"></div>
 <div class="er-ends"><span>Losing ${MAXR} m a year or more</span><span>No change</span><span>Building out ${MAXR} m a year or more</span></div>
-${s ? `<p class="er-summary">Since ${years[0]}, ${s.eroding}% of the shore has clearly moved inland and ${s.building}% has clearly built out.</p>` : ''}`;
+<label class="er-check"><input type="checkbox" data-er="armour"${showArmour ? ' checked' : ''}><span class="er-swatch" style="background:${ARMOUR}"></span> Armoured shore (Province, 2023)</label>
+${s ? `<p class="er-summary">Since ${years[0]}, ${s.erodingNatural}% of the natural shore has clearly moved inland, and ${s.erodingArmoured}% of the armoured shore.</p>` : ''}`;
   }
   el.addEventListener('change', (e) => {
     if (e.target.dataset.er === 'lines') showLines = e.target.checked;
     if (e.target.dataset.er === 'spots') showSpots = e.target.checked;
+    if (e.target.dataset.er === 'armour') showArmour = e.target.checked;
     apply();
   });
   render();
