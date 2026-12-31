@@ -317,7 +317,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     }
     // Phones are too narrow for the desktop view, so they start framed on what's switched on instead.
     const shownPts = data.layers.filter((l) => l.show).flatMap((l) => l.features.flatMap((f) => allCoords(f.geometry.coordinates)));
-    const fit = narrow && !focusId && shownPts.length > 1
+    const fit = narrow && !focusId && !cfg.compare && shownPts.length > 1
       ? shownPts.reduce(([[w, s], [e, n]], [x, y]) => [[Math.min(w, x), Math.min(s, y)], [Math.max(e, x), Math.max(n, y)]], [[180, 90], [-180, -90]])
       : null;
     // Network components (`components` in maps.json): every feature is grouped by its name, keyed by the
@@ -347,7 +347,11 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     if (views) view = (views.find((v) => v.key === params.get('view')) || views[0]).key; // ?view=navigation opens that tab
     const viewDef = () => views?.find((v) => v.key === view);
     const listed = (l) => !views || viewDef().layers === 'all' || viewDef().layers.includes(l.name);
-    const inView = (l) => !views || listed(l) || (viewDef().locked || []).includes(l.name);
+    // `compare` in maps.json (Historical Photos, compare.js): the Map key switches between a slider, a timeline and
+    // Snapshots, single photos pinned on the map (the map's own layers, hidden on the other two). ?view=timeline or ?view=snapshots opens that one.
+    const COMPARE_MODES = [['slider', 'Slider'], ['timeline', 'Timeline'], ['snapshots', 'Snapshots']];
+    let compare = null, compareMode = COMPARE_MODES.some(([k]) => k === params.get('view')) ? params.get('view') : 'slider';
+    const inView = (l) => (cfg.compare ? compareMode === 'snapshots' : !views || listed(l) || (viewDef().locked || []).includes(l.name));
     const enterView = () => { if (views) data.layers.forEach((l, i) => { l.show = viewDef().layers === 'all' ? defaultShow[i] : inView(l); }); settleExclusive(); };
     enterView();
     let flow = null; // Trace Water (flow.js), set once the map loads
@@ -370,7 +374,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
     let showMode = done && ['all', 'planned', 'completed'].includes(params.get('show')) ? params.get('show') : showDefault;
     // Date range (`dates` in maps.json, e.g. Wildlife): a preset (all time, last 12 months, last 30 days, last 7 days),
     // years (click a year for that year, then a second year for the range between them), or exact From/To dates.
-    // dateFrom null = all dates. Features with no date are hidden while a range is set.
+    // `dates.yearsOnly` (Historical Photos) leaves just the years. dateFrom null = all dates. Features with no date are hidden while a range is set.
     const dates = cfg.dates;
     const allDates = dates ? data.layers.flatMap((l) => l.features.map((f) => String(f.properties[dates.field] || '').slice(0, 10))).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort() : [];
     // datePreset: a PRESETS key, 'years' or 'exact'. yearAnchor: the year just clicked, waiting for a second click.
@@ -463,6 +467,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
           const top = this.el.getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top;
           menu.style.top = `${Math.min(0, GAP + room - menu.offsetHeight - top)}px`;
         };
+        const mark = (k) => { for (const b of menu.querySelectorAll('[data-base]')) b.setAttribute('aria-checked', String(b.dataset.base === k)); };
         const open = (on) => { menu.hidden = !on; btn.setAttribute('aria-expanded', String(on)); fit(); if (on) menu.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest' }); };
         map.on('resize', fit);
         btn.addEventListener('click', () => open(menu.hidden));
@@ -470,20 +475,21 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
           const pick = e.target.closest('[data-base]');
           if (!pick) return;
           setBase(map, pick.dataset.base);
-          for (const b of menu.querySelectorAll('[data-base]')) b.setAttribute('aria-checked', String(b === pick));
+          mark(pick.dataset.base);
           open(false);
         });
+        // Compare maps: the button only shows on Snapshots, and starts on the default each time.
+        this.reset = (on) => { this.el.hidden = !on; mark(startBase); open(false); };
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
         map.on('click', () => open(false));
         return this.el;
       }
       onRemove() { this.el.remove(); }
     }
-    let compare = null, compareMode = params.get('view') === 'timeline' ? 'timeline' : 'slider';
-    // `compare` in maps.json (Historical Aerial Photos): a slider with a background picker for each side (compare.js) instead.
-    // The Map key switches between that slider and a timeline; ?view=timeline opens on the timeline.
+    // `compare` in maps.json (Historical Photos): a slider with a background picker for each side (compare.js); this button is for Snapshots only.
+    const background = new BackgroundControl();
     if (cfg.compare) map.once('load', () => { compare = window.CompareTool(map, cfg.compare, { bases, styleFor, setBase, setNames }); compare.setMode(compareMode); });
-    else map.addControl(new BackgroundControl(), 'top-right');
+    else map.addControl(background, 'top-right');
     // Reset view: a compass under the Background button. Its needle turns with the map; a click puts north up and looks straight down.
     class ResetViewControl {
       onAdd() {
@@ -499,6 +505,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
       onRemove() { this.el.remove(); }
     }
     map.addControl(new ResetViewControl(), 'top-right');
+    if (cfg.compare) { map.addControl(background, 'top-right'); background.reset(compareMode === 'snapshots'); } // last, so no other button moves when it hides
     // Once the map's layers are drawn, lift the street names above its lines and areas (the Streets map's own lines
     // run right along them) but keep them under its dots, like Google.
     map.once('idle', () => {
@@ -822,7 +829,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
       erosion = cfg.erosion && window.ErosionTool ? window.ErosionTool(map, cfg.erosion) : null;
       if (views && viewDef().tool === 'erosion') { erosion?.setActive(true); renderKey(); }
       // Angled shore photos (`coast` in maps.json, coast.js): where each was taken and which way it looks.
-      coast = cfg.coast && window.CoastTool ? window.CoastTool(map, { ...cfg.coast, openViewer }) : null;
+      coast = cfg.coast && window.CoastTool ? window.CoastTool(map, { ...cfg.coast, openViewer, reveal }) : null;
       if (views && viewDef().tool === 'coast') { coast?.setActive(true); renderKey(); }
       // Walking Heatmap (`walkHeatmap` in maps.json, walkheat.js): scores worked out at build time, drawn over the map.
       walkHeat = cfg.walkHeatmap && window.WalkHeatTool ? window.WalkHeatTool(map, cfg.walkHeatmap) : null;
@@ -1052,6 +1059,7 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
         shown.options.anchor = vert + horiz;
         shown.setLngLat(at);
         box.style.visibility = '';
+        if (cfg.compare) reveal(box); // Snapshots: the whole photo in view, clear of the Map key
       };
       // Other photos (unknown shape) are waited for, up to 0.7 s, with the popup hidden, so it appears once in its final spot.
       const pending = [...box.querySelectorAll('img:not(.photo-box)')].filter((img) => !img.complete);
@@ -1066,6 +1074,19 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
       box.addEventListener('click', (e) => {
         if (e.target.matches('.maplibregl-popup-content img')) openViewer(e.target);
       });
+    }
+
+    // Move the map just enough to bring the whole popup into view.
+    function reveal(box) {
+      const b = box.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect(), m = 10;
+      const over = (lo, hi, a, z) => (lo < a + m ? lo - a - m : hi > z - m ? Math.min(hi - z + m, lo - a - m) : 0);
+      const key = document.querySelector('.map-panel:not([hidden])')?.getBoundingClientRect();
+      const left = key && key.right < c.right - 380 && b.top < key.bottom ? key.right : c.left; // beside the Map key on a wide screen
+      const dx = over(b.left, b.right, left, c.right);
+      const btns = document.querySelector('#map-info')?.getBoundingClientRect();
+      const top = btns && b.left - dx < btns.right ? btns.bottom : c.top; // below the Map key and Info buttons
+      const dy = over(b.top, b.bottom, top, c.bottom);
+      if (dx || dy) map.panBy([dx, dy], { duration: 300 });
     }
 
     // ---------- Photo viewer ----------
@@ -1180,10 +1201,10 @@ window.HEAT_RAMP = [[0.1, 'rgba(43,131,186,0.55)'], [0.3, '#abdda4'], [0.5, '#ff
       : datePreset === 'all' ? 'All' : PRESETS.find(([k]) => k === datePreset)[1]);
     const yearOn = (y) => datePreset === 'years' && y >= yearOf(dateFrom) && y <= yearOf(dateTo);
     // The hint line always takes its space (visibility, not hidden), so the Exact dates button below it never moves.
-    const dateMenu = () => `<div class="date-menu">${PRESETS.map(([k, label]) => `<label><input type="radio" name="date-preset" value="${k}"${k === datePreset ? ' checked' : ''}><span>${label}</span></label>`).join('')}
+    const dateMenu = () => `<div class="date-menu">${PRESETS.slice(0, dates.yearsOnly ? 1 : undefined).map(([k, label]) => `<label><input type="radio" name="date-preset" value="${k}"${k === datePreset ? ' checked' : ''}><span>${label}</span></label>`).join('')}
 <div class="date-years" role="group" aria-label="Years">${dataYears.map((y) => `<button type="button" data-year="${y}" aria-pressed="${yearOn(y)}"${y === yearAnchor ? ' class="anchor"' : ''}>${y}</button>`).join('')}</div>
 <p class="date-hint"${yearAnchor === null ? ' style="visibility:hidden"' : ''}>Click another year for a range</p>
-<button type="button" class="date-exact-btn" data-date-exact aria-expanded="${exactOpen}">Exact dates <span class="caret" aria-hidden="true">▾</span></button>
+${dates.yearsOnly ? '' : `<button type="button" class="date-exact-btn" data-date-exact aria-expanded="${exactOpen}">Exact dates <span class="caret" aria-hidden="true">▾</span></button>`}
 ${exactOpen ? `<div class="date-custom"><label>From <input type="date" data-date-input="from" min="${firstDay()}" max="${lastDay()}" value="${dateFrom || ''}"></label><label>To <input type="date" data-date-input="to" min="${firstDay()}" max="${lastDay()}" value="${dateTo || ''}"></label></div>` : ''}</div>`;
     const dateRow = () => (dates ? `<div class="seg-row"><span>${esc(dates.label || 'Date range')}</span><div class="seg"><button type="button" class="date-btn" data-date-btn aria-expanded="${dateMenuOpen}" aria-pressed="${datePreset !== 'all'}">${esc(dateText())} <span class="caret" aria-hidden="true">▾</span></button></div></div>${dateMenuOpen ? dateMenu() : ''}` : '');
     const openGroups = new Set(); // groups opened with ▾ (closed when the map loads)
@@ -1206,7 +1227,8 @@ ${exactOpen ? `<div class="date-custom"><label>From <input type="date" data-date
       flush();
       return out.join('');
     };
-    const layersHtml = () => `${data.layers.some(listed) ? `<fieldset${data.layers.some((l) => l.group) ? ' class="has-groups"' : ''}>${layersHead()}${layerRows()}</fieldset>` : ''}
+    // Historical Photos (`compare`) has one layer, always on: Snapshots shows only the filters.
+    const layersHtml = () => `${!cfg.compare && data.layers.some(listed) ? `<fieldset${data.layers.some((l) => l.group) ? ' class="has-groups"' : ''}>${layersHead()}${layerRows()}</fieldset>` : ''}
 ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-head"><span class="key-head">Filters</span><button type="button" class="reset-btn" data-clear>Reset</button></div>${cfg.search ? `<input type="search" class="search-box" data-search placeholder="${esc(cfg.searchPlaceholder || 'Search names, notes, people…')}" aria-label="Search" value="${esc(searchText)}">` : ''}${done ? `<div class="seg-row"><span>${esc(done.label || done.field)}</span><div class="seg" role="group" aria-label="${esc(done.field)}">${[['all', 'All'], ['completed', 'Yes'], ['planned', 'No']].map(([k, label]) => `<button type="button" data-show="${k}" aria-pressed="${k === showMode}">${label}</button>`).join('')}</div></div>` : ''}${dateRow()}</fieldset>` : ''}`;
     // One row per component: checkbox (show/hide), priority-colour swatch, name (click to zoom), ✓ if done.
     const compRow = (c) => {
@@ -1237,7 +1259,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
       all.indeterminate = picked.size > 0 && picked.size < comps.size;
     };
     function renderKey() {
-      if (cfg.compare) { keyPanel.innerHTML = `<div class="mode-toggle mode-toggle--only" role="group" aria-label="Map view">${[['slider', 'Slider'], ['timeline', 'Timeline']].map(([k, label]) => `<button type="button" data-compare="${k}" aria-pressed="${compareMode === k}">${label}</button>`).join('')}</div>`; return; }
+      if (cfg.compare) { keyPanel.innerHTML = `<div class="mode-toggle${compareMode === 'snapshots' ? '' : ' mode-toggle--only'}" role="group" aria-label="Map view">${COMPARE_MODES.map(([k, label]) => `<button type="button" data-compare="${k}" aria-pressed="${compareMode === k}">${label}</button>`).join('')}</div>${compareMode === 'snapshots' ? layersHtml() : ''}`; return; }
       const toggle = cfg.components ? `<div class="mode-toggle" role="group" aria-label="Map key view">${[['layers', 'Layers'], ['components', cfg.components.label]].map(([k, label]) => `<button type="button" data-mode="${k}" aria-pressed="${mode === k}">${esc(label)}</button>`).join('')}</div>`
         : views ? `<div class="mode-toggle" role="group" aria-label="Map view">${views.map((v) => `<button type="button" data-view="${v.key}" aria-pressed="${view === v.key}">${esc(v.label)}</button>`).join('')}</div>`
         : cfg.combo ? `<div class="mode-toggle" role="group" aria-label="Map view">${[['dots', 'Dots'], ['parcels', 'Lots']].map(([k, label]) => `<button type="button" data-view="${k}" aria-pressed="${view === k}">${label}</button>`).join('')}</div>`
@@ -1317,7 +1339,7 @@ ${done || dates || cfg.search ? `<fieldset class="filters"><div class="filters-h
     });
     keyPanel.addEventListener('click', (e) => {
       const cmpBtn = e.target.closest('[data-compare]');
-      if (cmpBtn) { compareMode = cmpBtn.dataset.compare; compare?.setMode(compareMode); for (const b of keyPanel.querySelectorAll('[data-compare]')) b.setAttribute('aria-pressed', String(b === cmpBtn)); if (narrow) show(null); return; } // phones: the panel covers the timeline
+      if (cmpBtn) { compareMode = cmpBtn.dataset.compare; compare?.setMode(compareMode); background.reset(compareMode === 'snapshots'); popup?.remove(); refresh(); renderKey(); if (narrow && compareMode !== 'snapshots') show(null); return; } // phones: the panel covers the timeline
       if (e.target.closest('[data-date-btn]')) { dateMenuOpen = !dateMenuOpen; yearAnchor = null; renderKey(); }
       // Years: the first click shows that year; a second click on another year shows the range between them.
       const yearBtn = e.target.closest('[data-year]');

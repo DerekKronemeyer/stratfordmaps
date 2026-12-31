@@ -1,4 +1,5 @@
-// Historical Aerial Photos: a compare slider and a timeline of the aerials and two old land maps; the Map key switches between them.
+// Historical Photos: a compare slider and a timeline of the aerials and two old land maps, and Snapshots (single photos
+// pinned on the map, drawn by mapgl.js); the Map key switches between them.
 // Compare slider: one background on each side of a bar you drag across the map.
 // The main map shows the right side. A second, see-only map on top shows the left side, cut off at the bar, and follows
 // the main map's every move.
@@ -144,18 +145,27 @@ window.CompareTool = function (map, opt, { bases, styleFor, setBase, setNames })
 
   function setMode(to) {
     if (to === mode) return;
+    // Coming back from Snapshots, the slider and the timeline start over on their defaults.
+    if (mode === 'snapshots') {
+      const [l, r] = picks.children;
+      if (l.value !== opt.left) { l.value = opt.left; setBase(left, opt.left); }
+      r.value = right = opt.right;
+      setBase(map, right);
+      at = 0;
+      drawLine();
+    }
     mode = to;
-    const time = mode === 'timeline';
+    const time = mode === 'timeline', slider = mode === 'slider';
     line.hidden = !time;
-    picks.hidden = bar.hidden = time;
-    pane.style.visibility = time ? 'hidden' : '';
+    picks.hidden = bar.hidden = !slider;
+    pane.style.visibility = slider ? '' : 'hidden';
     if (time) { shown = null; goTo(at); return; }
     setPlaying(false);
     cancel();
     clearTimeout(fadeTimer);
     years.forEach((_, i) => opacity(i, 1, 0));
-    setBase(map, right);
-    left.jumpTo(view());
+    setBase(map, slider ? right : opt.right); // Snapshots starts on the newest photos; the Background button (mapgl.js) changes them
+    if (slider) left.jumpTo(view());
   }
   return { setMode };
 };

@@ -292,7 +292,7 @@ body.site { overflow-x: clip; }
 .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--bg); }
 .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--bg); }
 
-/* Compare slider (Historical Aerial Photos, compare.js) */
+/* Compare slider (Historical Photos, compare.js) */
 .cmp-pane.maplibregl-map { position: absolute; top: 0; left: 0; pointer-events: none; }
 .cmp-bar { position: absolute; top: 0; bottom: 0; z-index: 1; width: 44px; margin-left: -22px; cursor: ew-resize; touch-action: none; background: linear-gradient(90deg, transparent 20px, #fff 20px, #fff 24px, transparent 24px); filter: drop-shadow(0 0 3px rgba(0,0,0,.6)); }
 .cmp-grip { position: absolute; top: 50%; left: 0; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: #fff; color: #1f2125; }

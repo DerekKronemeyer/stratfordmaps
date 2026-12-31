@@ -33,15 +33,6 @@ window.CoastTool = function (map, opt) {
   const showView = (f) => map.getSource('coast-view')?.setData(f ? viewOf(f) : none);
   // The popup sits on the far side of the pin from the cone, so it never covers the ground in the photo.
   const awayFrom = (d) => ['top', 'right', 'bottom', 'left'][Math.round((((d - map.getBearing()) % 360) + 360) / 90) % 4];
-  // Move the map just enough to bring the whole popup into view.
-  function reveal(box) {
-    const b = box.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect(), m = 10;
-    const over = (lo, hi, a, z) => (lo < a + m ? lo - a - m : hi > z - m ? Math.min(hi - z + m, lo - a - m) : 0);
-    const key = document.querySelector('.map-panel:not([hidden])')?.getBoundingClientRect();
-    const left = key && key.right < c.right - 380 && b.top < key.bottom ? key.right : c.left; // beside the Map key on a wide screen
-    const dx = over(b.left, b.right, left, c.right), dy = over(b.top, b.bottom, c.top, c.bottom);
-    if (dx || dy) map.panBy([dx, dy], { duration: 300 });
-  }
   const byYear = () => ['==', ['get', 'y'], year ?? 0];
   // Photo names start with when they were taken, e.g. 20230511123609 = May 11, 2023, 12:36 pm.
   const taken = (f) => { const h = Number(f.slice(8, 10)); return `${new Date(Number(f.slice(0, 4)), Number(f.slice(4, 6)) - 1, Number(f.slice(6, 8))).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' })}, ${h % 12 || 12}:${f.slice(10, 12)} ${h < 12 ? 'am' : 'pm'}`; };
@@ -73,7 +64,7 @@ window.CoastTool = function (map, opt) {
       popup.getElement().querySelector('img').addEventListener('click', (ev) => opt.openViewer(ev.target)); // full screen, like the site's other photos
       popup.on('close', () => { picked = null; showView(null); });
       picked = f; showView(f);
-      reveal(popup.getElement());
+      opt.reveal(popup.getElement());
     });
     apply();
   });

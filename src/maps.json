@@ -139,12 +139,15 @@
   },
   {
    "slug": "aerial-photos",
-   "title": "Historical Aerial Photos",
+   "title": "Historical Photos",
    "category": "cultural",
-   "description": "Compare aerial photos of Stratford from 1935 to 2025, plus maps from 1880 and 1915.",
+   "description": "Compare aerial photos of Stratford from 1935 to 2025, see maps from 1880 and 1915, and look through old photos of the area.",
    "source": "hub",
    "background": "town2025",
    "compare": { "left": "aerial1935", "right": "town2025" },
+   "search": true,
+   "searchPlaceholder": "Search photos…",
+   "dates": { "field": "_date", "label": "Year", "yearsOnly": true },
    "thumb": "/static/thumbs/aerial-photos.jpg"
   },
   {
